@@ -1,0 +1,11 @@
+node_modules
+.next
+.env
+.nextpay/
+.env.local
+.env.*
+!.env.example
+work/
+outputs/
+.DS_Store
+*.tsbuildinfo

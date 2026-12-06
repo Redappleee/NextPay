@@ -1,0 +1,51 @@
+# NextPay sandbox
+
+Run with Node 22.18 or later. Install with `npm ci` and start with `npm run dev`. Open http://localhost:3001. For a production-mode local build, use `npm run build` followed by `npm start`.
+
+## Try a payment
+
+### Public hostname and MongoDB
+
+Set these server environment variables on your host. Locally, use the project’s `.env.local`.
+
+    NEXTPAY_PUBLIC_ORIGIN=https://your-nextpay-domain.example
+    MONGODB_URI=<private MongoDB Atlas or replica-set connection string>
+    MONGODB_DB=nextpay
+
+Use the exact external HTTPS origin, including any non-default port. The app uses this origin behind a proxy and sets Secure session cookies. For local HTTP development leave the origin unset. Localhost, 127.0.0.1 and IPv6 loopback work with matching ports.
+
+MongoDB takes precedence over the SQL store when its URI is set. Use a dedicated database, a database-scoped user, TLS and backups. Multi-document transactions require Atlas, a replica set, or a sharded cluster. A configured MongoDB connection failure stops the request. For an existing workspace, back up the source and stop all NextPay writers before switching. From the machine holding the existing data, set the Mongo variables and run `npm run migrate:mongo` before starting the app. The offline MVP importer requires empty NextPay collections and retains workspace IDs, password verifiers, API key hashes, payment records, ledger postings and retry responses. Check the printed counts, start the app and sign in with the existing account. Keep the source backup until verification is complete.
+
+Run `npm run test:mongo` for isolated replica-set tests. Its first run downloads a MongoDB binary. Payments remain sandbox simulations.
+
+1. Open Payment links or Invoices. Give the checkout a description and an INR amount.
+2. Open the checkout in a separate tab. Its URL can be copied and opened by another browser that can reach this server. Choose a success or decline simulation. Successful checkouts are single-use.
+3. Return to the dashboard and refresh. Find the payment in Transactions, issue a full refund, and inspect Refunds and net collection totals.
+
+Create an account on the sign-in screen. Register from the browser holding your previous sandbox cookie to keep its workspace. Sign in with the same email and password to reopen it later. Sessions expire after seven days. Signing in again or signing out invalidates the previous session. Merchant settings, transactions, invoices, links, keys and events persist on the server. The default embedded PostgreSQL engine (PGlite) stores data in `.nextpay/` and supports one application process. Set `DATABASE_URL` in `.env.local` to use a dedicated PostgreSQL database instead. The app creates its tables on first use.
+
+## Payment API
+
+### Admin portal
+
+Sign in to the intended administrator account and copy its workspace ID from Settings. Set `NEXTPAY_ADMIN_IDS` in the server's `.env.local` to that ID and restart NextPay. Separate multiple IDs with commas. Visit http://localhost:3001/admin or open the portal from Settings. Remove an ID and restart to revoke access. The portal provides read-only sandbox metrics and the latest 50 payment, refund and webhook records across merchants.
+
+Generate a test key in API keys and copy it when shown. The database retains its hash. Revocation takes effect on subsequent requests. Substitute the generated key for YOUR_KEY.
+
+```sh
+curl http://localhost:3001/api/payments -H 'Content-Type: application/json' \
+  -H 'Authorization: Bearer YOUR_KEY' -H 'Idempotency-Key: order-0001' \
+  -d '{"amount":249900,"currency":"INR","reference":"order-0001"}'
+```
+
+Amounts are integer paise. Matching retries return the recorded payment. Conflicting reuse returns 409. Capture and refund each post a balanced debit/credit pair in the same database transaction as the payment update and idempotency record.
+
+## Webhooks
+
+Register `sandbox://inbox` before creating payments to try local delivery. Captures, declines and refunds enqueue events. Use Deliver in Webhooks to dispatch pending events or retry failures. For an external receiver, configure `NEXTPAY_WEBHOOK_URL` with its exact HTTPS URL and `NEXTPAY_WEBHOOK_SECRET` with a shared signing secret, restart, then register that URL. Verify the hex HMAC-SHA256 of the raw JSON body against X-NextPay-Signature. Deduplicate using the event ID. Dispatch and retries are manual.
+
+## Scope and checks
+
+Checkout simulates payment outcomes. All stored records, ledger postings, key checks and reports operate on the sandbox database. Invoices are payable records with shareable checkout URLs. The app collects no card or bank credentials and moves no funds. Live acquiring, account recovery, invoice emailing, tax documents and regulatory approval are outside this build.
+
+Run `npm test` for database-backed workflow checks and `npm run build` for compilation and TypeScript checks.

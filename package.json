@@ -1,0 +1,29 @@
+{
+  "name": "nextpay-sandbox-mvp",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev -p 3001",
+    "build": "next build",
+    "start": "next start -p 3001",
+    "test": "node --test tests/*.test.mjs",
+    "test:mongo": "node scripts/test-mongo.mjs",
+    "migrate:mongo": "node --env-file-if-exists=.env.local scripts/migrate-mongo.mjs"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "^0.6.1",
+    "@types/pg": "^8.23.1",
+    "mongodb": "^6.22.0",
+    "next": "^16.5.0",
+    "pg": "^8.23.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "22.15.30",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "mongodb-memory-server-core": "^10.4.3",
+    "typescript": "5.8.3"
+  }
+}

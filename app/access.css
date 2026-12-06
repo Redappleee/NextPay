@@ -1,0 +1,33 @@
+.access-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
+  min-height: 100svh;
+  padding: clamp(12px, 1.5vw, 28px);
+  background: #fcfbf8;
+  color: #202522;
+}
+.access-art { position: relative; overflow: hidden; border-radius: 20px; background: #100e1b; }
+.access-art img { position: absolute; width: 100%; height: 100%; object-fit: cover; object-position: center 48%; }
+.access-panel { display: grid; place-items: center; padding: 64px clamp(32px, 5vw, 100px); }
+.access-content { width: min(100%, 390px); }
+.access-kicker { display: flex; align-items: center; gap: 10px; margin: 0 0 20px; color: #64554b; text-transform: uppercase; font-size: .75rem; font-weight: 800; letter-spacing: .14em; }
+.access-kicker::before { content: ""; width: 23px; height: 3px; background: #d86c26; border-radius: 4px; }
+.access-content h1 { font-size: clamp(2.4rem, 4vw, 3.65rem); line-height: 1.04; letter-spacing: -.065em; margin: 0; }
+.access-intro { color: #646964; font-size: 1rem; line-height: 1.6; margin: 14px 0 32px; }
+.access-content form { display: grid; gap: 20px; }
+.access-content label { display: grid; gap: 8px; font-size: .9rem; font-weight: 700; }
+.access-content input { width: 100%; border: 1px solid #c9cec8; border-radius: 9px; padding: 14px; background: white; color: #222a25; font-size: 1rem; }
+.access-content :focus-visible { outline: 3px solid #b45b25; outline-offset: 3px; }
+.access-submit { min-height: 48px; background: #203d33; color: white; font-size: 1rem; font-weight: 700; border-radius: 9px; margin-top: 4px; }
+.access-submit:hover { background: #2e5044; }
+.access-content form p { margin: 0; font-size: .875rem; }
+.access-content [role="alert"] { color: #9d3521; }
+.access-switch { margin: 26px 0 0; padding-top: 22px; border-top: 1px solid #dddeda; text-align: center; color: #60665f; }
+.access-switch button { color: #254838; font-weight: 800; text-decoration: underline; text-underline-offset: 3px; }
+@media (max-width: 720px) {
+  .access-layout { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+  .access-art { height: clamp(140px, 25svh, 230px); border-radius: 14px; }
+  .access-art img { object-position: center 46%; }
+  .access-panel { padding: 32px 14px; align-items: start; }
+  .access-intro { margin-bottom: 24px; }
+}
