@@ -1,4 +1,5 @@
 import {NextRequest,NextResponse} from 'next/server';
+import {authDiagnostic} from '@/lib/auth-diagnostic.mjs';
 import {trustedJsonOrigin} from '@/lib/origin.mjs';
 import {authenticate,Fault,signOut} from '@/lib/store.mjs';
 export async function POST(req:NextRequest){
@@ -16,5 +17,11 @@ export async function POST(req:NextRequest){
       if(mode==='register')res.cookies.delete('np_workspace');
     }
     return res;
-  }catch(e){return NextResponse.json({error:e instanceof Fault?e.message:'Unable to complete authentication.'},{status:e instanceof Fault?e.status:500});}
+  }catch(e){
+    if(e instanceof Fault)return NextResponse.json({error:e.message},{status:e.status});
+    const diagnostic=authDiagnostic(e);
+    const reference=crypto.randomUUID().slice(0,8);
+    console.error('NextPay authentication failure',{reference,diagnostic});
+    return NextResponse.json({error:`Sign-in service unavailable. Reference: ${diagnostic}-${reference}`},{status:diagnostic==='AUTH_SERVER'?500:503});
+  }
 }
