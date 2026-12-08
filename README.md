@@ -38,18 +38,55 @@ curl http://localhost:3001/api/payments -H 'Content-Type: application/json' \
   -d '{"amount":249900,"currency":"INR","reference":"order-0001"}'
 ```
 
-To open the NextPay payment gateway popup from another website, pass `"mode":"checkout"` to get `checkoutUrl` and `embedUrl`, then load `/nextpay.js`:
+### External website checkout popup (`/sdk/checkout.js`)
+
+1. **Create an order from your backend** (never expose `np_test_...` in the browser):
+
+```sh
+curl -X POST https://nextpay-theta.vercel.app/api/payments \
+  -H 'Content-Type: application/json' \
+  -H 'Authorization: Bearer YOUR_KEY' \
+  -H 'Idempotency-Key: order-102' \
+  -d '{"mode":"checkout","amount":10200,"currency":"INR","reference":"Order #102","allowed_origin":"https://your-store.example"}'
+```
+
+Response includes `order_id`, `public_key` (`pk_test_...`), `session_token` (15-minute signed token), `expires_at`, `checkoutUrl`, and `embedUrl`.
+
+2. **Load the NextPay Checkout SDK and open the modal popup** on your website:
 
 ```html
-<script src="https://nextpay-theta.vercel.app/nextpay.js"></script>
+<script src="https://nextpay-theta.vercel.app/sdk/checkout.js"></script>
 <script>
-  NextPay.open({
-    checkoutUrl: response.checkoutUrl,
-    onSuccess(receipt) { console.log(receipt); },
-    onDismiss() {}
+  const nextpay = new NextPay({
+    key: order.public_key,
+    order_id: order.order_id,
+    session_token: order.session_token,
+    name: "My Store",
+    description: "Order #102",
+    prefill: { name: "Customer Name", email: "customer@example.com", contact: "9999999999" },
+    handler: async function (response) {
+      await fetch("/api/verify-payment", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(response)
+      });
+    },
+    modal: { ondismiss: function () {} }
   });
+  nextpay.open();
 </script>
 ```
+
+3. **Verify the payment on your backend** (never trust frontend callbacks alone):
+
+```sh
+curl "https://nextpay-theta.vercel.app/api/payments?order_id=ORDER_ID&payment_id=PAYMENT_ID" \
+  -H 'Authorization: Bearer YOUR_KEY'
+```
+
+4. **React / Next.js integration example**: Load `https://nextpay-theta.vercel.app/sdk/checkout.js` with `next/script` (`strategy="afterInteractive"`), fetch `order_id`, `public_key`, and `session_token` from your server route, then instantiate `new window.NextPay({ ... }).open()` in your Pay Now click handler and verify via `GET /api/payments` on your backend.
+
+5. **Allowed embedding origins**: By default `/checkout/*` allows `https:` and loopback origins while `/`, `/login`, `/admin/*`, and `/api/*` send `X-Frame-Options: DENY` and `frame-ancestors 'none'`. Set `NEXTPAY_ALLOWED_ORIGINS` (comma-separated origins) to lock checkout embedding to specific merchant domains, and `NEXTPAY_CHECKOUT_SECRET` to pin the session-token signing secret across deployments.
 
 Amounts are integer paise. Matching retries return the recorded payment. Conflicting reuse returns 409. Capture and refund each post a balanced debit/credit pair in the same database transaction as the payment update and idempotency record.
 

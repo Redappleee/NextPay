@@ -1,0 +1,222 @@
+import test, { after } from 'node:test';
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import {
+  act,
+  authenticate,
+  bill,
+  closeDatabase,
+  createApiOrder,
+  overview,
+  validateCheckoutSession,
+  verifyApiPayment,
+} from '../lib/store.mjs';
+import { createCheckoutToken } from '../lib/checkout-session.mjs';
+
+process.env.NEXTPAY_DATA = 'memory://';
+delete process.env.DATABASE_URL;
+if (process.env.NEXTPAY_MONGO_TEST !== 'isolated') delete process.env.MONGODB_URI;
+
+after(closeDatabase);
+
+test('external API checkout order, session validation, payment verification, and webhook delivery', async () => {
+  const merchantSession = await authenticate('register', `${randomUUID()}@merchant.test`, 'merchant-secret-password');
+  const otherSession = await authenticate('register', `${randomUUID()}@other.test`, 'other-secret-password');
+  const key = await act({ session: merchantSession }, { action: 'key', label: 'Storefront' }, randomUUID());
+  const otherKey = await act({ session: otherSession }, { action: 'key', label: 'Other store' }, randomUUID());
+  await act({ session: merchantSession }, { action: 'hook', label: 'sandbox://inbox' }, randomUUID());
+
+  await assert.rejects(
+    createApiOrder({ key: 'np_test_' + '0'.repeat(48), amount: 10200, reference: 'Bad' }, randomUUID()),
+    { status: 401 }
+  );
+
+  const order = await createApiOrder(
+    {
+      key: key.secret,
+      amount: 10200,
+      currency: 'INR',
+      reference: 'Order #102',
+      allowedOrigin: 'https://shop.example.test',
+    },
+    'order-102'
+  );
+
+  assert.ok(order.order_id.startsWith('link_'));
+  assert.ok(order.public_key.startsWith('pk_test_'));
+  assert.ok(order.session_token.includes('.'));
+  assert.ok(!order.session_token.includes(key.secret));
+
+  // Idempotent retry returns the same order
+  const replay = await createApiOrder(
+    {
+      key: key.secret,
+      amount: 10200,
+      currency: 'INR',
+      reference: 'Order #102',
+      allowedOrigin: 'https://shop.example.test',
+    },
+    'order-102'
+  );
+  assert.equal(replay.id, order.id);
+
+  // Session token validation
+  const valid = await validateCheckoutSession({
+    orderId: order.order_id,
+    sessionToken: order.session_token,
+    publicKey: order.public_key,
+    origin: 'https://shop.example.test',
+  });
+  assert.equal(valid.order_id, order.order_id);
+
+  await assert.rejects(
+    validateCheckoutSession({
+      orderId: order.order_id,
+      sessionToken: order.session_token,
+      publicKey: order.public_key,
+      origin: 'https://evil.example.test',
+    }),
+    /not authorized for this domain/
+  );
+
+  await assert.rejects(
+    validateCheckoutSession({
+      orderId: order.order_id,
+      sessionToken: order.session_token + 'x',
+      publicKey: order.public_key,
+    }),
+    /Invalid checkout session/
+  );
+
+  const expired = createCheckoutToken({
+    orderId: order.order_id,
+    merchantId: valid.merchant,
+    keyId: valid.key_id,
+    amount: 10200,
+    ttlMs: -1000,
+  });
+  await assert.rejects(
+    validateCheckoutSession({
+      orderId: order.order_id,
+      sessionToken: expired.token,
+      publicKey: expired.publicKey,
+    }),
+    /expired/
+  );
+
+  // Pending simulation keeps order open
+  const pending = await act(
+    { publicId: order.order_id },
+    {
+      action: 'pay',
+      label: 'Sandbox UPI (sandbox@okicici)',
+      outcome: 'pending',
+      embed: true,
+      session_token: order.session_token,
+      public_key: order.public_key,
+      origin: 'https://shop.example.test',
+    },
+    'pay-pending-1'
+  );
+  assert.equal(pending.status, 'pending');
+  assert.equal((await bill(order.order_id)).status, 'open');
+
+  // Declined simulation keeps order open
+  const declined = await act(
+    { publicId: order.order_id },
+    {
+      action: 'pay',
+      label: 'Sandbox Cards (Visa)',
+      outcome: 'decline',
+      embed: true,
+      session_token: order.session_token,
+      public_key: order.public_key,
+      origin: 'https://shop.example.test',
+    },
+    'pay-decline-1'
+  );
+  assert.equal(declined.status, 'failed');
+  assert.equal((await bill(order.order_id)).status, 'open');
+
+  // Successful capture ignores tampered amount on pay action and captures authoritative order amount
+  const captured = await act(
+    { publicId: order.order_id },
+    {
+      action: 'pay',
+      amount: 1,
+      label: 'Sandbox UPI (sandbox@okicici)',
+      embed: true,
+      session_token: order.session_token,
+      public_key: order.public_key,
+      origin: 'https://shop.example.test',
+    },
+    'pay-capture-1'
+  );
+  assert.equal(captured.status, 'captured');
+  assert.equal(Number(captured.amount), 10200);
+  assert.ok(captured.signature);
+
+  // Duplicate payment attempt fails with 409
+  await assert.rejects(
+    act(
+      { publicId: order.order_id },
+      {
+        action: 'pay',
+        label: 'Sandbox UPI',
+        embed: true,
+        session_token: order.session_token,
+        public_key: order.public_key,
+        origin: 'https://shop.example.test',
+      },
+      'pay-capture-2'
+    ),
+    /Checkout already paid/
+  );
+
+  // Server-side verification checks ownership and payment status
+  const verified = await verifyApiPayment({
+    key: key.secret,
+    orderId: order.order_id,
+    paymentId: captured.id,
+  });
+  assert.equal(verified.verified, true);
+  assert.equal(verified.amount, 10200);
+  assert.equal(verified.payment_id, captured.id);
+  assert.equal(verified.signature, captured.signature);
+
+  await assert.rejects(
+    verifyApiPayment({ key: otherKey.secret, orderId: order.order_id }),
+    { status: 404 }
+  );
+
+  // Dashboard shows the transaction and enqueued webhook can be delivered
+  const dash = await overview(merchantSession);
+  assert.ok(dash.rows.some((r) => r.id === captured.id && r.status === 'captured'));
+  const events = dash.rows.filter((r) => r.kind === 'event' && r.related?.endsWith(captured.id));
+  assert.equal(events.length, 1);
+  const delivered = await act({ session: merchantSession }, { action: 'deliver', id: events[0].id }, randomUUID());
+  assert.equal(delivered.status, 'delivered');
+
+  // Revoking merchant key invalidates session validation and verification
+  await act({ session: merchantSession }, { action: 'revoke', id: key.id }, randomUUID());
+  await assert.rejects(
+    validateCheckoutSession({
+      orderId: order.order_id,
+      sessionToken: order.session_token,
+      publicKey: order.public_key,
+      origin: 'https://shop.example.test',
+    }),
+    /revoked/
+  );
+  await assert.rejects(verifyApiPayment({ key: key.secret, orderId: order.order_id }), { status: 401 });
+});
+
+test('checkout SDK exposes NextPay constructor, open/close, and postMessage validation', async () => {
+  const sdk = await readFile(new URL('../public/sdk/checkout.js', import.meta.url), 'utf8');
+  assert.match(sdk, /function NextPay\(options\)/);
+  assert.match(sdk, /NextPay\.prototype\.open/);
+  assert.match(sdk, /NextPay\.prototype\.close/);
+  assert.match(sdk, /event\.origin !== expectedOrigin/);
+  assert.match(sdk, /event\.source !== frame\.contentWindow/);
+});

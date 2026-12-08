@@ -2,8 +2,21 @@
 import {useEffect,useMemo,useRef,useState} from "react";
 import "./portal.css";
 
-type OptionId="Recommended"|"UPI"|"Cards"|"Netbanking"|"Wallet"|"Pay Later";
+type OptionId="Recommended"|"UPI"|"Cards"|"Netbanking"|"Wallet"|"EMI"|"Pay Later";
+type Outcome="capture"|"decline"|"pending";
 type Order={id:string;name:string;label:string;kind:string;amount:string|number;status:string;paymentId?:string;refunded?:boolean};
+type Prefill={name?:string;email?:string;contact?:string};
+type Props={
+  order:Order;
+  initialEmbed?:boolean;
+  sessionToken?:string;
+  publicKey?:string;
+  parentOrigin?:string;
+  sdkNonce?:string;
+  sessionError?:string;
+  displayDescription?:string;
+  prefill?:Prefill;
+};
 
 const options:{id:OptionId;title:string;badges:string[]}[]=[
   {id:"Recommended",title:"Recommended",badges:[]},
@@ -11,11 +24,13 @@ const options:{id:OptionId;title:string;badges:string[]}[]=[
   {id:"Cards",title:"Cards",badges:["#1a1f71","#eb001b","#097969"]},
   {id:"Netbanking",title:"Netbanking",badges:["#e65100","#1565c0","#fbc02d"]},
   {id:"Wallet",title:"Wallet",badges:["#1e88e5","#d32f2f","#2e7d32"]},
+  {id:"EMI",title:"EMI",badges:["#0f766e","#1d4ed8","#b45309"]},
   {id:"Pay Later",title:"Pay Later",badges:["#7b1fa2","#c62828","#00838f"]}
 ];
 const cardChoices=["Visa •••• 4242 (Test Credit)","Mastercard •••• 5555 (Test Debit)","RuPay •••• 8888 (Sandbox Card)"];
 const bankChoices=["NextPay Demo Bank","HDFC Sandbox","ICICI Sandbox","SBI Sandbox","Axis Sandbox"];
 const walletChoices=["NextPay Wallet","PhonePe Sandbox","Amazon Pay Sandbox","Mobikwik Sandbox"];
+const emiChoices=["3 Months · 0% No-Cost EMI (Sandbox)","6 Months · Standard EMI (Sandbox)","12 Months · Cardless EMI (Sandbox)"];
 const payLaterChoices=["Simpl Sandbox","LazyPay Sandbox","ICICI PayLater Sandbox"];
 const currency=new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR",maximumFractionDigits:2});
 
@@ -45,36 +60,58 @@ function qrCells(seed:string){
   return grid;
 }
 
-export default function PaymentPortal({order}:{order:Order}){
+export default function PaymentPortal({
+  order,
+  initialEmbed=false,
+  sessionToken="",
+  publicKey="",
+  parentOrigin="",
+  sdkNonce="",
+  sessionError="",
+  displayDescription="",
+  prefill={}
+}:Props){
   const [selected,setSelected]=useState<OptionId>("Recommended");
   const [upiId,setUpiId]=useState("sandbox@okicici");
   const [card,setCard]=useState(cardChoices[0]);
   const [bank,setBank]=useState(bankChoices[0]);
   const [wallet,setWallet]=useState(walletChoices[0]);
+  const [emi,setEmi]=useState(emiChoices[0]);
   const [payLater,setPayLater]=useState(payLaterChoices[0]);
   const [secondsLeft,setSecondsLeft]=useState(682);
-  const [stage,setStage]=useState<"select"|"paid">(order.status==="paid"?"paid":"select");
-  const [busy,setBusy]=useState(false),[decline,setDecline]=useState(false),[error,setError]=useState(""),[receipt,setReceipt]=useState(order.paymentId||"");
+  const [stage,setStage]=useState<"select"|"processing"|"paid"|"failed"|"pending">(
+    sessionError?"failed":order.status==="paid"?"paid":"select"
+  );
+  const [outcome,setOutcome]=useState<Outcome>("capture");
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState(sessionError);
+  const [receipt,setReceipt]=useState(order.paymentId||"");
   const [paidVia,setPaidVia]=useState<string>("");
-  const [embedded,setEmbedded]=useState(false);
+  const [embedded,setEmbedded]=useState(initialEmbed);
   const inFlight=useRef(false),attempt=useRef({key:"",body:""});
   const total=currency.format(Number(order.amount)/100);
   const matrix=useMemo(()=>qrCells(order.id),[order.id]);
+  const customerTag=prefill.contact||prefill.email||prefill.name||upiId.trim()||"sandbox@okicici";
+
+  function notifyHost(type:string,extra:Record<string,unknown>={}){
+    const target=parentOrigin||"*";
+    const payload={type,order_id:order.id,orderId:order.id,nonce:sdkNonce,...extra};
+    if(window.parent&&window.parent!==window)window.parent.postMessage(payload,target);
+    if(window.opener)window.opener.postMessage(payload,target);
+  }
 
   useEffect(()=>{
-    if(new URLSearchParams(window.location.search).get("embed")==="1")setEmbedded(true);
+    const isEmbed=initialEmbed||new URLSearchParams(window.location.search).get("embed")==="1";
+    setEmbedded(isEmbed);
+    if(isEmbed)notifyHost("nextpay:ready");
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   },[]);
 
   useEffect(()=>{
-    if(stage==="paid")return;
+    if(stage==="paid"||sessionError)return;
     const id=setInterval(()=>setSecondsLeft(s=>s>0?s-1:0),1000);
     return ()=>clearInterval(id);
-  },[stage]);
-
-  function notifyHost(payload:Record<string,string>){
-    if(window.parent&&window.parent!==window)window.parent.postMessage(payload,"*");
-    if(window.opener)window.opener.postMessage(payload,"*");
-  }
+  },[stage,sessionError]);
 
   function methodSummary(overrideMethod?:string){
     if(overrideMethod)return overrideMethod;
@@ -82,11 +119,12 @@ export default function PaymentPortal({order}:{order:Order}){
     if(selected==="Cards")return `Cards (${card.split(" (")[0]})`;
     if(selected==="Netbanking")return `Netbanking (${bank})`;
     if(selected==="Wallet")return `Wallet (${wallet})`;
+    if(selected==="EMI")return `EMI (${emi.split(" · ")[0]})`;
     return `Pay Later (${payLater})`;
   }
 
   async function pay(overrideMethod?:string){
-    if(inFlight.current)return;
+    if(inFlight.current||sessionError)return;
     const chosen=methodSummary(overrideMethod);
     if((selected==="Recommended"||selected==="UPI")&&!overrideMethod){
       const trimmed=upiId.trim();
@@ -95,24 +133,59 @@ export default function PaymentPortal({order}:{order:Order}){
         return;
       }
     }
-    inFlight.current=true;setBusy(true);setError("");
-    const body=JSON.stringify({action:"pay",method:chosen,label:`Sandbox ${chosen}`,outcome:decline?"decline":"capture"});
+    inFlight.current=true;setBusy(true);setError("");setStage("processing");
+    const body=JSON.stringify({
+      action:"pay",
+      method:chosen,
+      label:`Sandbox ${chosen}`,
+      outcome,
+      embed:embedded||undefined,
+      session_token:sessionToken||undefined,
+      public_key:publicKey||undefined,
+      origin:parentOrigin||undefined
+    });
     if(attempt.current.body!==body)attempt.current={key:crypto.randomUUID(),body};
     try{
-      const response=await fetch("/api/workspace?checkout="+encodeURIComponent(order.id),{method:"POST",headers:{"Content-Type":"application/json","Idempotency-Key":attempt.current.key},body});
+      const response=await fetch("/api/workspace?checkout="+encodeURIComponent(order.id),{
+        method:"POST",
+        headers:{"Content-Type":"application/json","Idempotency-Key":attempt.current.key},
+        body
+      });
       const result=await response.json();
       if(!response.ok){
-        if(response.status===409 && result.error==="Checkout already paid."){setPaidVia(chosen);setStage("paid");return;}
+        if(response.status===409 && result.error==="Checkout already paid."){
+          setPaidVia(chosen);setStage("paid");return;
+        }
         throw Error(result.error||"Please try again.");
       }
       if(result.status==="failed"){
-        attempt.current={key:"",body:""};setDecline(false);setError("The test payment was declined. Choose a method to try again.");return;
+        attempt.current={key:"",body:""};setOutcome("capture");setPaidVia(chosen);setStage("failed");
+        setError("The test payment was declined. Choose a method to retry.");
+        notifyHost("nextpay:failed",{status:"failed",method:chosen,payment_id:result.id,reason:"Payment declined in sandbox."});
+        return;
+      }
+      if(result.status==="pending"){
+        attempt.current={key:"",body:""};setOutcome("capture");setPaidVia(chosen);setReceipt(result.id);setStage("pending");
+        notifyHost("nextpay:pending",{status:"pending",method:chosen,nextpay_order_id:order.id,nextpay_payment_id:result.id});
+        return;
       }
       if(result.status!=="captured")throw Error("Payment status unavailable. Retry to check this payment.");
       setPaidVia(chosen);setReceipt(result.id);setStage("paid");
-      notifyHost({type:"nextpay:success",orderId:order.id,paymentId:result.id,method:chosen});
-    }catch(e){setError(e instanceof Error?e.message:"Connection interrupted. Retry to check this payment.");}
-    finally{inFlight.current=false;setBusy(false);}
+      notifyHost("nextpay:success",{
+        status:"captured",
+        method:chosen,
+        paymentId:result.id,
+        nextpay_order_id:order.id,
+        nextpay_payment_id:result.id,
+        nextpay_signature:result.signature||"",
+        amount:Number(order.amount),
+        currency:"INR"
+      });
+    }catch(e){
+      const msg=e instanceof Error?e.message:"Connection interrupted. Retry to check this payment.";
+      setError(msg);setStage("failed");
+      notifyHost("nextpay:failed",{status:"failed",method:chosen,reason:msg});
+    }finally{inFlight.current=false;setBusy(false);}
   }
 
   return <main className={embedded?"gw-shell embedded":"gw-shell"}>
@@ -129,14 +202,20 @@ export default function PaymentPortal({order}:{order:Order}){
         <div className="gw-summary-card">
           <p className="gw-summary-label">Price Summary</p>
           <strong className="gw-summary-total">{total}</strong>
-          <p className="gw-summary-sub">{order.kind==="invoice"?"Invoice":"Order"} · {order.label}</p>
+          <p className="gw-summary-sub">{order.kind==="invoice"?"Invoice":"Order"} · {displayDescription||order.label}</p>
         </div>
 
         <div className="gw-payer-card">
           <span className="gw-payer-icon" aria-hidden="true">○</span>
-          <span>Using as {upiId.trim()||"sandbox@okicici"}</span>
+          <span className="gw-payer-text">Using as {customerTag}</span>
           <span className="gw-chevron" aria-hidden="true">›</span>
         </div>
+
+        {(prefill.name||prefill.email)&&(
+          <p className="gw-customer-meta">
+            {[prefill.name,prefill.email].filter(Boolean).join(" · ")}
+          </p>
+        )}
 
         <div className="gw-aside-foot">
           <svg className="gw-art" viewBox="0 0 260 120" fill="none" aria-hidden="true">
@@ -153,15 +232,20 @@ export default function PaymentPortal({order}:{order:Order}){
 
       <section className="gw-main" aria-label="Checkout">
         <header className="gw-topbar">
-          <h2>{stage==="paid"?"Payment Status":"Payment Options"}</h2>
+          <h2>{stage==="paid"?"Payment Status":stage==="pending"?"Payment Pending":stage==="failed"?"Payment Attention":"Payment Options"}</h2>
           <div className="gw-top-meta">
-            {stage!=="paid"&&<span className="gw-timer" aria-label="Session timer">◷ {formatTimer(secondsLeft)}</span>}
+            {stage==="select"&&<span className="gw-timer" aria-label="Session timer">◷ {formatTimer(secondsLeft)}</span>}
             <span className="gw-sandbox-pill">SANDBOX</span>
-            {embedded&&<button type="button" className="gw-close-btn" aria-label="Close checkout" onClick={()=>notifyHost({type:"nextpay:dismiss",orderId:order.id})}>×</button>}
+            {embedded&&<button type="button" className="gw-close-btn" aria-label="Close checkout" onClick={()=>notifyHost("nextpay:dismiss")}>×</button>}
           </div>
         </header>
 
-        {stage==="paid"?<div className="gw-receipt" role="status">
+        {stage==="processing"?<div className="gw-status-screen" role="status">
+          <div className="gw-spinner" aria-hidden="true"/>
+          <h3>Processing your payment…</h3>
+          <p>Confirming {total} with NextPay sandbox gateway. Please wait.</p>
+        </div>
+        :stage==="paid"?<div className="gw-receipt" role="status">
           <div className="gw-check">✓</div>
           <h3>{order.refunded?"Payment refunded":"Payment successful"}</h3>
           <p>{order.name} {order.refunded?"refunded":"received"} a simulated payment of <b>{total}</b>.</p>
@@ -172,7 +256,29 @@ export default function PaymentPortal({order}:{order:Order}){
           </dl>
           <div className="gw-receipt-actions">
             <button type="button" className="gw-pay-btn" onClick={()=>window.print()}>Print receipt</button>
-            {embedded&&<button type="button" className="gw-done-btn" onClick={()=>notifyHost({type:"nextpay:dismiss",orderId:order.id})}>Done</button>}
+            {embedded&&<button type="button" className="gw-done-btn" onClick={()=>notifyHost("nextpay:dismiss")}>Return to store</button>}
+          </div>
+        </div>
+        :stage==="pending"?<div className="gw-receipt" role="status">
+          <div className="gw-pending-badge">◷</div>
+          <h3>Payment pending confirmation</h3>
+          <p>Your sandbox payment of <b>{total}</b> via {paidVia} is awaiting final confirmation.</p>
+          <dl className="gw-receipt-list">
+            <dt>Order reference</dt><dd>{order.id}</dd>
+            {receipt&&<><dt>Attempt reference</dt><dd>{receipt}</dd></>}
+          </dl>
+          <div className="gw-receipt-actions">
+            <button type="button" className="gw-pay-btn" onClick={()=>{setStage("select");setError("");}}>Try another method</button>
+            {embedded&&<button type="button" className="gw-done-btn" onClick={()=>notifyHost("nextpay:dismiss")}>Close</button>}
+          </div>
+        </div>
+        :stage==="failed"?<div className="gw-receipt" role="alert">
+          <div className="gw-fail-badge">!</div>
+          <h3>{sessionError?"Checkout session unavailable":"Payment could not be completed"}</h3>
+          <p>{error||"The payment attempt failed. Please retry."}</p>
+          <div className="gw-receipt-actions">
+            {!sessionError&&<button type="button" className="gw-pay-btn" onClick={()=>{setStage("select");setError("");}}>Retry payment</button>}
+            {embedded&&<button type="button" className="gw-done-btn" onClick={()=>notifyHost("nextpay:dismiss")}>Close</button>}
           </div>
         </div>
         :<div className="gw-body">
@@ -251,6 +357,17 @@ export default function PaymentPortal({order}:{order:Order}){
               <button type="submit" className="gw-pay-btn" disabled={busy}>{busy?"Processing…":"Pay "+total}</button>
             </form>}
 
+            {selected==="EMI"&&<form className="gw-card" onSubmit={e=>{e.preventDefault();void pay();}}>
+              <p className="gw-field-label">Select a sandbox EMI plan</p>
+              <div className="gw-choice-list">
+                {emiChoices.map(item=><label key={item} className={emi===item?"gw-choice active":"gw-choice"}>
+                  <input type="radio" name="emi" checked={emi===item} onChange={()=>setEmi(item)} disabled={busy}/>
+                  <span>{item}</span>
+                </label>)}
+              </div>
+              <button type="submit" className="gw-pay-btn" disabled={busy}>{busy?"Processing…":"Pay "+total}</button>
+            </form>}
+
             {selected==="Pay Later"&&<form className="gw-card" onSubmit={e=>{e.preventDefault();void pay();}}>
               <p className="gw-field-label">Select a sandbox pay-later provider</p>
               <div className="gw-choice-list">
@@ -264,7 +381,12 @@ export default function PaymentPortal({order}:{order:Order}){
 
             <details className="gw-testing">
               <summary>Sandbox testing</summary>
-              <label><input type="checkbox" disabled={busy} checked={decline} onChange={e=>setDecline(e.target.checked)}/> Simulate a declined payment</label>
+              <div className="gw-outcome-row">
+                {(["capture","decline","pending"] as Outcome[]).map(mode=><label key={mode}>
+                  <input type="radio" name="sandbox-outcome" disabled={busy} checked={outcome===mode} onChange={()=>setOutcome(mode)}/>
+                  <span>{mode==="capture"?"Success":mode==="decline"?"Declined":"Pending"}</span>
+                </label>)}
+              </div>
             </details>
 
             {error&&<p className="gw-error" role="alert">{error}</p>}

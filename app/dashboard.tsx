@@ -66,7 +66,7 @@ export default function Dashboard({initial,now}:{initial?:Workspace;now:number})
   }
   const summary=useMemo(()=>{
     const payments=data.rows.filter(r=>r.kind==="pay");
-    const gross=payments.filter(r=>r.status!=="failed");
+    const gross=payments.filter(r=>r.status==="captured"||r.status==="refunded");
     const sum=(rows:Row[])=>rows.reduce((total,r)=>total+Number(r.amount),0);
     const captured=sum(gross),refunded=sum(data.rows.filter(r=>r.kind==="refund"));
     // INR reports use Indian Standard Time for consistent server and browser dates.
@@ -104,7 +104,7 @@ export default function Dashboard({initial,now}:{initial?:Workspace;now:number})
   <div className="grid"><section className="card"><h3>Payment volume</h3><p className="muted">Captured amount over the last seven days</p><div className="bars">{days.map(d=><div key={d.day} title={money(d.amount)}><small>{money(d.amount)}</small><i style={{height:Math.max(2,100*d.amount/maxDay)}}/><small>{d.day}</small></div>)}</div></section><section className="card"><h3>Collection summary</h3>{[["Gross captured",captured],["Refunds",refunded],["Net collected",captured-refunded]].map(([label,value])=><p className="line" key={label}>{label}<b>{money(value)}</b></p>)}</section></div><section className="card recent"><div className="card-title"><h3>Recent payments</h3><button className="textbtn" onClick={()=>setPage("Transactions")}>View transactions</button></div>{table(payments.slice(0,5))}</section></>
   :page==="Settings"?<section className="card recent"><h3>Merchant profile</h3><p>{data.name}</p><p>Workspace ID · <code style={{overflowWrap:"anywhere"}}>{data.id}</code></p><button className="textbtn" onClick={()=>open("settings")}>Edit merchant name</button>{data.isAdmin&&<p><Link href="/admin">Open admin portal</Link></p>}</section>
   :<section className="card recent"><div className="card-title"><h3>{page}</h3>{["link","invoice","key","hook"].includes(kinds[page])&&<button className="primary" onClick={()=>open(kinds[page])}>{titles[kinds[page]]}</button>}</div>
-  {page==="Refunds"&&<p>Issue a full sandbox refund from Transactions.</p>}{page==="API keys"&&<p>Test keys can create direct payments or hosted gateway popups (<code>{`{"mode":"checkout","amount":10200,"reference":"Order #102"}`}</code>) via <code>POST /api/payments</code>, then open with <code>NextPay.open(&#123; checkoutUrl &#125;)</code> from <code>/nextpay.js</code>.</p>}
+  {page==="Refunds"&&<p>Issue a full sandbox refund from Transactions.</p>}{page==="API keys"&&<p>Test keys can create direct payments or hosted gateway orders (<code>{`{"mode":"checkout","amount":10200,"reference":"Order #102"}`}</code>) via <code>POST /api/payments</code>, verify orders via <code>GET /api/payments?order_id=...</code>, and open the popup using <code>/sdk/checkout.js</code>.</p>}
   {secret&&<div className="key"><b>Copy your test key now</b><code>{secret}</code></div>}
   <input aria-label="Search records" placeholder="Search by description, reference or status" value={search} onChange={e=>{setSearch(e.target.value);setLimit(40);}}/>{table(filtered.slice(0,limit))}{filtered.length>limit&&<button className="textbtn" onClick={()=>setLimit(n=>n+40)}>Show more records ({filtered.length-limit} remaining)</button>}
   {page==="Webhooks"&&<><h3>Delivery queue</h3><p>Deliver events to your registered receiver. The sandbox inbox records local deliveries.</p>{table(data.rows.filter(r=>r.kind==="event"))}</>}</section>}</section>

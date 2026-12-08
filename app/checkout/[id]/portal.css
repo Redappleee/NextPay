@@ -16,8 +16,10 @@
 .gw-summary-total{display:block;font-size:28px;font-weight:800;letter-spacing:-.03em;color:#111827}
 .gw-summary-sub{margin:6px 0 0;font-size:12px;color:#6b7280;overflow-wrap:anywhere}
 .gw-payer-card{display:flex;align-items:center;gap:10px;padding:12px 16px;font-size:13px;font-weight:600;color:#1f2937}
+.gw-payer-text{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .gw-payer-icon{color:#3a7fd9;font-size:14px}
 .gw-chevron{margin-left:auto;color:#6b7280;font-size:17px}
+.gw-customer-meta{margin:-4px 2px 0;font-size:12px;color:rgba(255,255,255,.9);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .gw-aside-foot{margin-top:auto;display:flex;flex-direction:column;gap:4px}
 .gw-art{width:100%;max-width:240px;height:auto;align-self:center;opacity:.95}
 .gw-secured{margin:0;font-size:11px;color:rgba(255,255,255,.9)}
@@ -31,7 +33,7 @@
 .gw-close-btn:hover{background:#f3f4f6;color:#111827}
 .gw-body{display:grid;grid-template-columns:190px minmax(0,1fr);flex:1;min-height:0}
 .gw-methods{background:#f8fafc;border-right:1px solid #eef1f5;padding:12px 0;display:flex;flex-direction:column}
-.gw-method{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;padding:14px 18px;text-align:left;font-size:14px;font-weight:600;color:#4b5563;border-left:3px solid transparent;transition:background .12s ease}
+.gw-method{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;padding:13px 18px;text-align:left;font-size:14px;font-weight:600;color:#4b5563;border-left:3px solid transparent;transition:background .12s ease}
 .gw-method:hover{background:#f1f5f9;color:#111827}
 .gw-method.active{background:#fff;color:#1d5eb8;font-weight:700;border-left-color:#1d5eb8}
 .gw-badges{display:inline-flex;align-items:center;gap:3px}
@@ -59,22 +61,31 @@
 .gw-choice input{accent-color:#1d5eb8}
 .gw-testing{font-size:12px;color:#6b7280}
 .gw-testing summary{cursor:pointer;font-weight:600}
-.gw-testing label{display:flex;align-items:center;gap:8px;padding-top:10px;color:#374151}
+.gw-outcome-row{display:flex;gap:16px;flex-wrap:wrap;padding-top:10px}
+.gw-outcome-row label{display:flex;align-items:center;gap:6px;color:#374151;cursor:pointer}
 .gw-error{margin:0;padding:10px 12px;border-radius:8px;background:#fef2f2;color:#b91c1c;font-size:13px;font-weight:600}
+.gw-status-screen{flex:1;display:grid;place-content:center;justify-items:center;text-align:center;padding:40px 24px;gap:10px}
+.gw-status-screen h3{margin:6px 0 0;font-size:20px}
+.gw-status-screen p{margin:0;color:#4b5563;font-size:14px}
+.gw-spinner{width:40px;height:40px;border:3px solid #dbeafe;border-top-color:#1d5eb8;border-radius:50%;animation:gw-spin .8s linear infinite}
+@keyframes gw-spin{to{transform:rotate(360deg)}}
 .gw-receipt{padding:34px 28px;display:flex;flex-direction:column;align-items:flex-start;gap:10px}
-.gw-check{width:48px;height:48px;border-radius:50%;background:#dcfce7;color:#15803d;font-size:24px;font-weight:800;display:grid;place-items:center}
+.gw-check,.gw-pending-badge,.gw-fail-badge{width:48px;height:48px;border-radius:50%;font-size:24px;font-weight:800;display:grid;place-items:center}
+.gw-check{background:#dcfce7;color:#15803d}
+.gw-pending-badge{background:#fef3c7;color:#b45309}
+.gw-fail-badge{background:#fee2e2;color:#b91c1c}
 .gw-receipt h3{margin:4px 0 0;font-size:24px;letter-spacing:-.02em}
 .gw-receipt p{margin:0;color:#4b5563;font-size:14px}
 .gw-receipt-list{width:100%;margin:12px 0;padding:14px 16px;background:#f8fafc;border:1px solid #e5e7eb;border-radius:10px}
 .gw-receipt-list dt{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:#6b7280}
 .gw-receipt-list dd{margin:2px 0 10px;font-size:13px;font-weight:600;color:#111827;overflow-wrap:anywhere}
 .gw-receipt-list dd:last-child{margin-bottom:0}
-.gw-receipt-actions{width:100%;max-width:340px;display:flex;gap:10px}
+.gw-receipt-actions{width:100%;max-width:360px;display:flex;gap:10px}
 .gw-done-btn{width:100%;min-height:46px;border-radius:8px;border:1px solid #d1d5db;background:#fff;color:#111827;font-size:14px;font-weight:700;padding:10px 16px}
 .gw-done-btn:hover{background:#f8fafc}
 @media(max-width:780px){
-  .gw-shell{align-items:start}
-  .gw-frame{grid-template-columns:1fr;min-height:0}
+  .gw-shell{align-items:end;padding:0}
+  .gw-frame{grid-template-columns:1fr;min-height:0;border-radius:18px 18px 0 0}
   .gw-aside{padding:18px 16px;gap:10px}
   .gw-aside-foot .gw-art{display:none}
   .gw-body{grid-template-columns:1fr}

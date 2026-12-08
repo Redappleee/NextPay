@@ -1,4 +1,4 @@
-import { act, Fault } from '@/lib/store.mjs';
+import { act, createApiOrder, Fault, verifyApiPayment } from '@/lib/store.mjs';
 
 function requestOrigin(req: Request) {
   const url = new URL(req.url);
@@ -7,22 +7,52 @@ function requestOrigin(req: Request) {
   return `${proto}://${host}`;
 }
 
+function bearerKey(req: Request) {
+  return req.headers.get('authorization')?.match(/^Bearer (np_test_[a-f0-9]{48})$/)?.[1] || null;
+}
+
+export async function GET(req: Request) {
+  const key = bearerKey(req);
+  if (!key) return Response.json({ error: 'Sandbox bearer key required.' }, { status: 401 });
+  try {
+    const url = new URL(req.url);
+    const orderId = url.searchParams.get('order_id');
+    const paymentId = url.searchParams.get('payment_id') || undefined;
+    const result = await verifyApiPayment({ key, orderId, paymentId });
+    return Response.json(result, { headers: { 'Cache-Control': 'no-store' } });
+  } catch (e) {
+    return Response.json(
+      { error: e instanceof Fault ? e.message : 'Invalid verification request.' },
+      { status: e instanceof Fault ? e.status : 400 }
+    );
+  }
+}
+
 export async function POST(req: Request) {
-  const key = req.headers.get('authorization')?.match(/^Bearer (np_test_[a-f0-9]{48})$/)?.[1];
+  const key = bearerKey(req);
   if (!key) return Response.json({ error: 'Sandbox bearer key required.' }, { status: 401 });
   try {
     const body = await req.json();
-    const { amount, currency, reference, mode } = body || {};
+    const { amount, currency, reference, mode, allowed_origin } = body || {};
     const idempotencyKey = req.headers.get('idempotency-key');
     if (mode === 'checkout') {
-      const link = await act(
-        { key, session: null, publicId: null },
-        { action: 'link', amount, currency: currency || 'INR', label: reference || 'API checkout' },
+      const order = await createApiOrder(
+        {
+          key,
+          amount,
+          currency: currency || 'INR',
+          reference: reference || 'API checkout',
+          allowedOrigin: typeof allowed_origin === 'string' ? allowed_origin : '',
+        },
         idempotencyKey
       );
       const origin = requestOrigin(req);
       return Response.json(
-        { ...link, checkoutUrl: `${origin}/checkout/${link.id}`, embedUrl: `${origin}/checkout/${link.id}?embed=1` },
+        {
+          ...order,
+          checkoutUrl: `${origin}/checkout/${order.id}`,
+          embedUrl: `${origin}/checkout/${order.id}?embed=1&session_token=${encodeURIComponent(order.session_token)}&key=${encodeURIComponent(order.public_key)}`,
+        },
         { status: 201 }
       );
     }
