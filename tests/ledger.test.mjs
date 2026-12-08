@@ -45,9 +45,11 @@ test('invoice checkout, one-time capture, replay, refund and webhook delivery',a
   assert.equal(a.id,b.id);
   assert.equal(Number(a.amount),125050);
   assert.equal((await bill(invoice.id)).status,'paid');
+  assert.equal((await bill(invoice.id)).paymentId,a.id);
   await assert.rejects(act(buyer,paid,'another'),/already paid/);
   await assert.rejects(act(buyer,{...paid,label:'Changed'},'retry-1'),/different details/);
   const refund=await run(session,{action:'refund',id:a.id});
+  assert.equal((await bill(invoice.id)).refunded,true);
   assert.equal(Number(refund.amount),125050);
   await assert.rejects(run(session,{action:'refund',id:a.id}),/Only captured/);
   const {rows}=await overview(session);
