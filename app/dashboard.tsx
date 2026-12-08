@@ -19,7 +19,7 @@ const empty:Workspace={name:"Northstar Tools",rows:[]};
 const statusFilters:Record<string,string[]>={
   Transactions:["all","captured","refunded","pending","failed"],
   "Payment links":["all","open","paid"],
-  Invoices:["all","open","paid","refunded"],
+  Invoices:["all","open","paid"],
   "API keys":["all","active","revoked"],
   Webhooks:["all","active","revoked"]
 };
@@ -190,13 +190,10 @@ export default function Dashboard({initial,now}:{initial?:Workspace;now:number})
         coveredPayments.add(p.id);
       }
     }
-    const normalized=invoices.map(inv=>{
-      const linkedPay=inv.related?payById.get(inv.related):undefined;
-      return linkedPay&&linkedPay.status==="refunded"&&inv.status==="paid"?{...inv,status:"refunded"}:inv;
-    });
+    const normalized=invoices;
     const synthetic=data.rows
       .filter(r=>r.kind==="pay"&&(r.status==="captured"||r.status==="refunded")&&!coveredPayments.has(r.id))
-      .map(p=>({id:p.id,kind:"invoice",label:p.label,amount:p.amount,status:p.status==="refunded"?"refunded":"paid",related:p.related||p.id,created:p.created}));
+      .map(p=>({id:p.id,kind:"invoice",label:p.label,amount:p.amount,status:"paid",related:p.related||p.id,created:p.created}));
     return [...normalized,...synthetic].sort((a,b)=>Date.parse(b.created)-Date.parse(a.created));
   },[data.rows]);
 
@@ -249,7 +246,7 @@ export default function Dashboard({initial,now}:{initial?:Workspace;now:number})
       <td data-label="Amount">{Number(r.amount)?money(r.amount):"—"}</td>
       <td data-label="Date">{date(r.created)}</td>
       <td data-label="Status"><span className={"badge "+r.status}>{r.status}</span></td>
-      <td data-label="Action" className="action-cell">{["invoice","link"].includes(r.kind)?(r.id.startsWith("pay_")?<span className="row-actions">{r.related?.startsWith("link_")?<a href={"/checkout/"+r.related} target="_blank" rel="noreferrer">Open</a>:<button type="button" onClick={()=>setInspectRow(r)}>View invoice</button>}</span>:<span className="row-actions"><a href={"/checkout/"+r.id} target="_blank" rel="noreferrer">Open</a><button type="button" className="muted-btn" onClick={()=>copyText(`${originHint}/checkout/${r.id}`,r.id)}>{copiedId===r.id?"Copied":"Copy link"}</button></span>):r.kind==="pay"&&r.status==="captured"?<button disabled={busy} onClick={()=>submit({action:"refund",id:r.id})}>Refund {money(r.amount)}</button>:["key","hook"].includes(r.kind)&&r.status==="active"?<button disabled={busy} onClick={()=>submit({action:"revoke",id:r.id})}>Revoke</button>:r.kind==="event"&&r.status!=="delivered"?<button disabled={busy} onClick={()=>submit({action:"deliver",id:r.id})}>Deliver</button>:"—"}</td></tr>)}</tbody></table></div>;
+      <td data-label="Action" className="action-cell">{["invoice","link"].includes(r.kind)?(r.id.startsWith("pay_")?<span className="row-actions">{r.related?.startsWith("link_")?<a href={"/checkout/"+r.related} target="_blank" rel="noreferrer">Open checkout</a>:<button type="button" onClick={()=>setInspectRow(r)}>Open invoice</button>}</span>:<span className="row-actions"><a href={"/checkout/"+r.id} target="_blank" rel="noreferrer">Open checkout</a><button type="button" className="muted-btn" onClick={()=>copyText(`${originHint}/checkout/${r.id}`,r.id)}>{copiedId===r.id?"Copied":"Copy link"}</button></span>):r.kind==="pay"&&r.status==="captured"?<button disabled={busy} onClick={()=>submit({action:"refund",id:r.id})}>Refund {money(r.amount)}</button>:["key","hook"].includes(r.kind)&&r.status==="active"?<button disabled={busy} onClick={()=>submit({action:"revoke",id:r.id})}>Revoke</button>:r.kind==="event"&&r.status!=="delivered"?<button disabled={busy} onClick={()=>submit({action:"deliver",id:r.id})}>Deliver</button>:"—"}</td></tr>)}</tbody></table></div>;
   }
 
   if(signedOut)return <Access/>;

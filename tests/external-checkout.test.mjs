@@ -195,6 +195,7 @@ test('external API checkout order, session validation, payment verification, and
   assert.ok(dash.rows.some((r) => r.id === captured.id && r.status === 'captured'));
   const autoInvoice = dash.rows.find((r) => r.kind === 'invoice' && r.status === 'paid' && r.related === captured.id);
   assert.ok(autoInvoice);
+  assert.equal(autoInvoice.label, 'Order #102');
   const autoInvoiceBill = await bill(autoInvoice.id);
   assert.equal(autoInvoiceBill.status, 'paid');
   assert.equal(autoInvoiceBill.paymentId, captured.id);

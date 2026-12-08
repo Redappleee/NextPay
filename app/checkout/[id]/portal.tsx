@@ -194,6 +194,24 @@ export default function PaymentPortal({
     }finally{inFlight.current=false;setBusy(false);}
   }
 
+  if(order.kind==="invoice"&&stage==="paid"&&!embedded){
+    return <main className="pay-shell"><div className="pay-frame">
+      <section className="pay-summary" aria-label="Order summary">
+        <div className="pay-brand"><img src="/brand-icon.png" alt="" width="32" height="32"/>nextpay</div>
+        <div className="pay-merchant"><p>Paying</p><h1>{order.name}</h1></div>
+        <div className="pay-total"><span>Order total</span><strong>{total}</strong></div>
+        <dl><dt>Invoice</dt><dd>{displayDescription||order.label}</dd></dl>
+        <p className="pay-sandbox">Sandbox checkout · No money moves</p>
+      </section>
+      <section className="pay-flow" aria-label="Checkout">
+        <div role="status"><span className="pay-check">✓</span><h2>{order.refunded?"Payment refunded":"Payment received"}</h2><p>{order.name} {order.refunded?"refunded":"received"} a simulated payment of <b>{total}</b>.</p>
+          <dl><dt>Order reference</dt><dd>{order.id}</dd>{receipt&&<><dt>Payment reference</dt><dd>{receipt}</dd></>}{paidVia&&<><dt>Payment method</dt><dd>{paidVia}</dd></>}</dl>
+          <button type="button" className="pay-primary" onClick={()=>window.print()}>Print receipt</button>
+        </div>
+      </section>
+    </div></main>;
+  }
+
   return <main className={embedded?"gw-shell embedded":"gw-shell"}>
     <div className="gw-frame">
       <aside className="gw-aside" aria-label="Order summary">
