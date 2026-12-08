@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import "./workspace.css";
 import Access from "./access";
@@ -19,6 +20,7 @@ export default function Dashboard({initial,now}:{initial?:Workspace;now:number})
   const [data,setData]=useState<Workspace>(initial||empty),[page,setPage]=useState("Overview"),[modal,setModal]=useState(""),[message,setMessage]=useState(""),[secret,setSecret]=useState(""),[busy,setBusy]=useState(false),[search,setSearch]=useState(""),[ready,setReady]=useState(true);
   const lock=useRef(false), attempt=useRef({body:"",key:""});
   const sequence=useRef(0);
+  const lastFetch=useRef(now);
   const [asOf,setAsOf]=useState(now);
   const [limit,setLimit]=useState(40);
   async function refresh(){
@@ -28,12 +30,14 @@ export default function Dashboard({initial,now}:{initial?:Workspace;now:number})
     if(res.status===401){setSignedOut(true);setReady(false);return;}
     const value=await res.json();if(!res.ok)throw Error(value.error);
     if(version!==sequence.current)return;
-    setAsOf(Date.now());
+    const timestamp=Date.now();
+    lastFetch.current=timestamp;
+    setAsOf(timestamp);
     setSignedOut(false);
     setData(value);setReady(true);
   }
   useEffect(()=>{
-    const reload=()=>{void refresh().catch(e=>setMessage(e.message));};
+    const reload=()=>{if(Date.now()-lastFetch.current<15000)return;void refresh().catch(e=>setMessage(e.message));};
     window.addEventListener("focus",reload);
     return ()=>window.removeEventListener("focus",reload);
   },[]);
@@ -73,9 +77,10 @@ export default function Dashboard({initial,now}:{initial?:Workspace;now:number})
       const index=6+reportingDay(Date.parse(r.created))-today;
       if(index>=0&&index<7)days[index].amount+=Number(r.amount);
     }
-    return {payments,gross,captured,refunded,days};
+    const maxDay=Math.max(1,...days.map(x=>x.amount));
+    return {payments,gross,captured,refunded,days,maxDay};
   },[data.rows,asOf]);
-  const {payments,gross,captured,refunded,days}=summary;
+  const {payments,gross,captured,refunded,days,maxDay}=summary;
   const filtered=useMemo(()=>data.rows.filter(r=>r.kind===kinds[page] && (r.label+" "+r.id+" "+r.status).toLowerCase().includes(search.toLowerCase())),[data.rows,page,search]);
   const feedback=message&&<p role="status" className="feedback">{message}</p>;
   const fields=(kind:string)=><form onSubmit={formSubmit}>
@@ -92,14 +97,14 @@ export default function Dashboard({initial,now}:{initial?:Workspace;now:number})
   if(signedOut)return <Access/>;
   if(!ready)return <main className="buyer"><section className="checkout" role="status">{message||"Opening NextPay…"}</section></main>;
   function navigate(name:string){setPage(name);setLimit(40);setSearch("");setSecret("");setMessage("");}
-  return <main className="merchant-layout"><aside><div className="brand"><img className="brandmark" src="/icon.png" width={32} height={32} alt="" />nextpay</div><div className="merchant"><span className="avatar">{data.name.slice(0,2).toUpperCase()}</span><span><b>{data.name}</b><small>Merchant workspace</small></span></div><select className="section-picker" aria-label="Workspace section" value={page} onChange={e=>navigate(e.target.value)}>{pages.map(name=><option key={name}>{name}</option>)}</select><nav aria-label="Workspace">{pages.map((name,i)=><button key={name} className={page===name?"active":""} onClick={()=>navigate(name)}><span aria-hidden className="icon">{["▦","↕","⌁","▤","↩","⌘","◎","⚙"][i]}</span>{name}</button>)}</nav><div className="side-bottom sandbox">Sandbox environment</div></aside>
+  return <main className="merchant-layout"><aside><div className="brand"><img className="brandmark" src="/brand-icon.png" width={32} height={32} alt="" />nextpay</div><div className="merchant"><span className="avatar">{data.name.slice(0,2).toUpperCase()}</span><span><b>{data.name}</b><small>Merchant workspace</small></span></div><select className="section-picker" aria-label="Workspace section" value={page} onChange={e=>navigate(e.target.value)}>{pages.map(name=><option key={name}>{name}</option>)}</select><nav aria-label="Workspace">{pages.map((name,i)=><button key={name} className={page===name?"active":""} onClick={()=>navigate(name)}><span aria-hidden className="icon">{["▦","↕","⌁","▤","↩","⌘","◎","⚙"][i]}</span>{name}</button>)}</nav><div className="side-bottom sandbox">Sandbox environment</div></aside>
   <section className="workspace"><header><div><div className="crumb">{data.name} / Merchant workspace</div><h1>{page}</h1></div><div><button onClick={async()=>{try{const res=await fetch("/api/auth",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({mode:"logout"})});if(!res.ok)throw Error();location.replace("/");}catch{setMessage("Sign-out failed. Please try again.");}}}>Sign out</button><button className="primary" disabled={!ready} onClick={()=>open("pay")}>+ Create payment</button></div></header>
   {feedback}{!ready&&<p>Loading workspace…</p>}
   {page==="Overview"?<><div className="hero"><div><p className="eyebrow">ACCOUNT ACTIVITY</p><h2>Payment overview</h2><p className="muted">INR · Sandbox payments</p></div></div><section className="stats">{[["Net volume",money(captured-refunded)],["Successful payments",gross.length],["Success rate",payments.length?Math.round(gross.length/payments.length*100)+"%":"—"],["Average payment",money(gross.length?captured/gross.length:0)]].map(([label,value])=><article key={label}><p>{label}</p><strong>{value}</strong></article>)}</section>
-  <div className="grid"><section className="card"><h3>Payment volume</h3><p className="muted">Captured amount over the last seven days</p><div className="bars">{days.map(d=><div key={d.day} title={money(d.amount)}><small>{money(d.amount)}</small><i style={{height:Math.max(2,100*d.amount/Math.max(1,...days.map(x=>x.amount)))}}/><small>{d.day}</small></div>)}</div></section><section className="card"><h3>Collection summary</h3>{[["Gross captured",captured],["Refunds",refunded],["Net collected",captured-refunded]].map(([label,value])=><p className="line" key={label}>{label}<b>{money(value)}</b></p>)}</section></div><section className="card recent"><div className="card-title"><h3>Recent payments</h3><button className="textbtn" onClick={()=>setPage("Transactions")}>View transactions</button></div>{table(payments.slice(0,5))}</section></>
-  :page==="Settings"?<section className="card recent"><h3>Merchant profile</h3><p>{data.name}</p><p>Workspace ID · <code style={{overflowWrap:"anywhere"}}>{data.id}</code></p><button className="textbtn" onClick={()=>open("settings")}>Edit merchant name</button>{data.isAdmin&&<p><a href="/admin">Open admin portal</a></p>}</section>
+  <div className="grid"><section className="card"><h3>Payment volume</h3><p className="muted">Captured amount over the last seven days</p><div className="bars">{days.map(d=><div key={d.day} title={money(d.amount)}><small>{money(d.amount)}</small><i style={{height:Math.max(2,100*d.amount/maxDay)}}/><small>{d.day}</small></div>)}</div></section><section className="card"><h3>Collection summary</h3>{[["Gross captured",captured],["Refunds",refunded],["Net collected",captured-refunded]].map(([label,value])=><p className="line" key={label}>{label}<b>{money(value)}</b></p>)}</section></div><section className="card recent"><div className="card-title"><h3>Recent payments</h3><button className="textbtn" onClick={()=>setPage("Transactions")}>View transactions</button></div>{table(payments.slice(0,5))}</section></>
+  :page==="Settings"?<section className="card recent"><h3>Merchant profile</h3><p>{data.name}</p><p>Workspace ID · <code style={{overflowWrap:"anywhere"}}>{data.id}</code></p><button className="textbtn" onClick={()=>open("settings")}>Edit merchant name</button>{data.isAdmin&&<p><Link href="/admin">Open admin portal</Link></p>}</section>
   :<section className="card recent"><div className="card-title"><h3>{page}</h3>{["link","invoice","key","hook"].includes(kinds[page])&&<button className="primary" onClick={()=>open(kinds[page])}>{titles[kinds[page]]}</button>}</div>
-  {page==="Refunds"&&<p>Issue a full sandbox refund from Transactions.</p>}{page==="API keys"&&<p>Test keys can create payments through POST /api/payments.</p>}
+  {page==="Refunds"&&<p>Issue a full sandbox refund from Transactions.</p>}{page==="API keys"&&<p>Test keys can create direct payments or hosted gateway popups (<code>{`{"mode":"checkout","amount":10200,"reference":"Order #102"}`}</code>) via <code>POST /api/payments</code>, then open with <code>NextPay.open(&#123; checkoutUrl &#125;)</code> from <code>/nextpay.js</code>.</p>}
   {secret&&<div className="key"><b>Copy your test key now</b><code>{secret}</code></div>}
   <input aria-label="Search records" placeholder="Search by description, reference or status" value={search} onChange={e=>{setSearch(e.target.value);setLimit(40);}}/>{table(filtered.slice(0,limit))}{filtered.length>limit&&<button className="textbtn" onClick={()=>setLimit(n=>n+40)}>Show more records ({filtered.length-limit} remaining)</button>}
   {page==="Webhooks"&&<><h3>Delivery queue</h3><p>Deliver events to your registered receiver. The sandbox inbox records local deliveries.</p>{table(data.rows.filter(r=>r.kind==="event"))}</>}</section>}</section>

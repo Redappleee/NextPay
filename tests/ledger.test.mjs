@@ -65,6 +65,12 @@ test('payment key scopes, revocation, validation and merchant isolation',async()
   await assert.rejects(act(credentials,{action:'settings',label:'Other'},'x'),/Payment-only/);
   await assert.rejects(act(credentials,{action:'pay',amount:-1},'x'),/positive/);
   const payment=await act(credentials,{action:'pay',amount:1},'x');
+  const hosted=await act(credentials,{action:'link',amount:10200,currency:'INR',label:'External order'},'checkout-1');
+  assert.ok(hosted.id.startsWith('link_'));
+  assert.equal((await bill(hosted.id)).status,'open');
+  const paidHosted=await act({publicId:hosted.id},{action:'pay',label:'Sandbox UPI (sandbox@okicici)'},'checkout-pay-1');
+  assert.equal(paidHosted.status,'captured');
+  assert.equal((await bill(hosted.id)).status,'paid');
   await assert.rejects(run(other,{action:'refund',id:payment.id}),/Only captured/);
   assert.equal((await overview(other)).rows.length,0);
   await run(session,{action:'revoke',id:key.id});

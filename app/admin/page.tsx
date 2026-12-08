@@ -1,3 +1,4 @@
+import Link from "next/link";
 import {cookies} from "next/headers";
 import Access from "../access";
 import {adminOverview,Fault} from "@/lib/store.mjs";
@@ -11,11 +12,11 @@ export default async function AdminPortal(){
   try{report=await adminOverview(session);}
   catch(error){
     if(error instanceof Fault && error.status===401)return <Access destination="/admin"/>;
-    if(error instanceof Fault && error.status===403)return <main className="ops"><section><h1>Admin access required</h1><p>Your signed-in workspace has merchant access.</p><a href="/">Return to workspace</a></section></main>;
+    if(error instanceof Fault && error.status===403)return <main className="ops"><section><h1>Admin access required</h1><p>Your signed-in workspace has merchant access.</p><Link href="/">Return to workspace</Link></section></main>;
     throw error;
   }
   const {totals,activity}=report;
-  return <main className="ops"><div className="ops-shell"><div className="ops-nav"><b>NextPay / Admin</b><a href="/">Merchant workspace</a></div>
+  return <main className="ops"><div className="ops-shell"><div className="ops-nav"><b>NextPay / Admin</b><Link href="/">Merchant workspace</Link></div>
     <p className="eyebrow">SANDBOX OPERATIONS</p><h1>Platform overview</h1>
     <div className="ops-metrics">{[["Merchant accounts",totals.merchants],["Payment attempts",totals.payments],["Net collected",currency.format(Number(totals.net)/100)],["Queued webhooks",totals.pending]].map(([label,value])=><section key={label}><p>{label}</p><strong>{value}</strong></section>)}</div>
     <section className="ops-feed"><h2>Recent platform activity</h2><p>Latest 50 payments, refunds and webhook events</p>

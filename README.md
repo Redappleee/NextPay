@@ -38,6 +38,19 @@ curl http://localhost:3001/api/payments -H 'Content-Type: application/json' \
   -d '{"amount":249900,"currency":"INR","reference":"order-0001"}'
 ```
 
+To open the NextPay payment gateway popup from another website, pass `"mode":"checkout"` to get `checkoutUrl` and `embedUrl`, then load `/nextpay.js`:
+
+```html
+<script src="https://nextpay-theta.vercel.app/nextpay.js"></script>
+<script>
+  NextPay.open({
+    checkoutUrl: response.checkoutUrl,
+    onSuccess(receipt) { console.log(receipt); },
+    onDismiss() {}
+  });
+</script>
+```
+
 Amounts are integer paise. Matching retries return the recorded payment. Conflicting reuse returns 409. Capture and refund each post a balanced debit/credit pair in the same database transaction as the payment update and idempotency record.
 
 ## Webhooks

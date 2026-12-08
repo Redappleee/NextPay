@@ -14,7 +14,7 @@ export default function Access({destination="/"}:{destination?: "/"|"/admin"}){
     }catch(e){setError(e instanceof Error?e.message:"Please try again.");setBusy(false);}
   }
   return <main className="access-layout">
-    <div className="access-art"><img src="/nextpay-globe-1080.webp" srcSet="/nextpay-globe-540.webp 540w, /nextpay-globe-1080.webp 1080w" sizes="(max-width: 720px) 100vw, 52vw" alt="NextPay globe logo on an orange and midnight-blue poster" fetchPriority="high"/></div>
+    <div className="access-art"><img src="/nextpay-globe-1080.webp" srcSet="/nextpay-globe-540.webp 540w, /nextpay-globe-1080.webp 1080w" sizes="(max-width: 720px) 100vw, 52vw" width={1080} height={1350} decoding="async" alt="NextPay globe logo on an orange and midnight-blue poster" fetchPriority="high"/></div>
     <section className="access-panel" aria-labelledby="access-title"><div className="access-content">
     <p className="access-kicker">Merchant sandbox</p>
     <h1 id="access-title">{register?"Create your account":"Welcome back"}</h1>
