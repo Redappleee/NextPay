@@ -1,3 +1,47 @@
-.workspace .stats article{min-height:112px}.bars{display:flex;align-items:end;height:180px;gap:8px}.bars>div{flex:1;min-width:0;display:grid;justify-items:center;gap:7px}.bars i{width:70%;background:#138776;border-radius:5px}.bars small{font-size:11px;color:#596e67}.line{display:flex;justify-content:space-between;padding:12px 0;border-bottom:1px solid #e4ebe8}.checkout input,.workspace input,.checkout select{width:100%;padding:12px;border:1px solid #cbd7d1;border-radius:7px;background:white}.workspace input{margin:18px 0;max-width:440px}.empty,.feedback{padding:16px;background:#ebf5f0;border-radius:8px}.empty{color:#51635a}.buyer{display:grid;place-items:center}.buyer .checkout{margin:18px}td a,td button{color:#087b6e;font-weight:700}.checkout code,.key code{overflow-wrap:anywhere}button:disabled{opacity:.55}.workspace .card-title{align-items:center}.workspace .card h3{margin:6px 0 12px}.workspace table{margin-top:12px}
+.workspace .stats article{min-height:112px}
+.bars{display:flex;align-items:end;height:180px;gap:8px}
+.bars>div{flex:1;min-width:0;display:grid;justify-items:center;gap:7px}
+.bars i{width:70%;background:#138776;border-radius:5px}
+.bars small{font-size:11px;color:#596e67}
+.line{display:flex;justify-content:space-between;padding:12px 0;border-bottom:1px solid #e4ebe8}
+.subhead{margin:16px 0 8px;font-size:12px;color:#596e67;text-transform:uppercase;letter-spacing:.06em}
+.mix-row{display:flex;justify-content:space-between;align-items:center;margin:8px 0;font-size:13px;color:#394a44}
+.mix-row small{color:#778680}
+.checkout input,.workspace input,.checkout select{width:100%;padding:12px;border:1px solid #cbd7d1;border-radius:7px;background:white}
+.workspace input{margin:0;max-width:360px}
+.toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:18px 0}
+.pills{display:flex;gap:6px;flex-wrap:wrap}
+.pill{border:1px solid #d5e0da;border-radius:999px;padding:6px 12px;font-size:12px;font-weight:700;color:#50605a;background:#fff}
+.pill:hover{background:#f2f6f4}
+.pill.active{background:#dff3eb;border-color:#9dd4be;color:#087c6c}
+.empty-box{display:flex;flex-direction:column;align-items:flex-start;gap:8px}
+.empty,.feedback{padding:16px;background:#ebf5f0;border-radius:8px}
+.empty{color:#51635a;width:100%;margin:0}
+.buyer{display:grid;place-items:center}
+.buyer .checkout{margin:18px}
+td a,td button{color:#087b6e;font-weight:700}
+.ref-btn{font:inherit;color:#087b6e;padding:0;text-align:left}
+.ref-btn:hover code{text-decoration:underline}
+.row-actions{display:inline-flex;align-items:center;gap:10px;flex-wrap:wrap}
+.muted-btn{font-size:12px;font-weight:700;color:#596e67;border:1px solid #dce5e0;border-radius:6px;padding:4px 8px;background:#f8fbf9}
+.muted-btn:hover{background:#edf4f0;color:#183b35}
+.quick-pills{display:flex;gap:8px;flex-wrap:wrap}
+.nav-pill{margin-left:auto;background:#fff1dc;color:#9c671e;border-radius:999px;padding:2px 7px;font-size:11px;font-weight:800}
+.id-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.api-guide{margin-top:8px}
+.snippet-tabs{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:12px 0 8px}
+.copy-snippet{margin-left:auto}
+.code-block{margin:0 0 14px;padding:14px;border-radius:9px;background:#10231e;color:#d9f5e9;font-size:12px;line-height:1.5;overflow-x:auto}
+.queue-section{margin-top:26px;padding-top:18px;border-top:1px solid #e5eae7}
+.detail-list{margin:14px 0 18px}
+.detail-list dt{font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:#6c7b75;margin-top:10px}
+.detail-list dd{margin:3px 0 0;font-size:13px;font-weight:600;color:#172321;overflow-wrap:anywhere}
+.drawer-actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.drawer-actions a.primary{text-decoration:none;display:inline-flex;align-items:center}
+.checkout code,.key code{overflow-wrap:anywhere}
+button:disabled{opacity:.55}
+.workspace .card-title{align-items:center;gap:12px}
+.workspace .card h3{margin:6px 0 12px}
+.workspace table{margin-top:12px}
 @media(max-width:700px){main{display:block}aside{position:static;width:100%;padding:12px}.brand{margin:0 0 12px}.merchant,.side-bottom{display:none}nav{display:flex;overflow-x:auto}nav button{white-space:nowrap}.workspace{width:100%;margin:0}.grid .card{margin-top:12px}.bars small{font-size:10px}.workspace .stats{grid-template-columns:repeat(2,minmax(0,1fr))}.buyer{display:grid}}
 .brand img.brandmark { display: block; width: 32px; height: 32px; padding: 3px; background: #183b35; border-radius: 8px; box-shadow: none; }

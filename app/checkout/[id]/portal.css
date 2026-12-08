@@ -47,7 +47,8 @@
 .gw-qr-copy{display:flex;flex-direction:column;gap:8px;min-width:0}
 .gw-qr-copy small{font-size:10px;font-weight:800;letter-spacing:.08em;color:#6b7280}
 .gw-app-dots{display:flex;gap:6px;align-items:center}
-.gw-app-dots span{width:22px;height:22px;border-radius:50%;color:#fff;font-size:10px;font-weight:800;display:grid;place-items:center}
+.gw-app-chip{width:26px;height:26px;border-radius:50%;color:#fff;font-size:10px;font-weight:800;display:grid;place-items:center;border:2px solid #fff;box-shadow:0 2px 6px rgba(15,23,42,.15);transition:transform .12s ease}
+.gw-app-chip:hover:not(:disabled){transform:translateY(-1px)}
 .gw-qr-btn{align-self:flex-start;border:1px solid #d1d5db;border-radius:7px;padding:7px 12px;font-size:12px;font-weight:700;color:#1d5eb8;background:#f8fafc}
 .gw-qr-btn:hover{background:#eef4fc}
 .gw-field-label{display:block;margin:0 0 8px;font-size:13px;font-weight:700;color:#1f2937}

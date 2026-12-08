@@ -32,6 +32,12 @@ const bankChoices=["NextPay Demo Bank","HDFC Sandbox","ICICI Sandbox","SBI Sandb
 const walletChoices=["NextPay Wallet","PhonePe Sandbox","Amazon Pay Sandbox","Mobikwik Sandbox"];
 const emiChoices=["3 Months · 0% No-Cost EMI (Sandbox)","6 Months · Standard EMI (Sandbox)","12 Months · Cardless EMI (Sandbox)"];
 const payLaterChoices=["Simpl Sandbox","LazyPay Sandbox","ICICI PayLater Sandbox"];
+const upiQuickApps=[
+  {name:"GPay",tag:"G",color:"#4285f4",handle:"sandbox@okaxis"},
+  {name:"PhonePe",tag:"Pe",color:"#5f259f",handle:"sandbox@ybl"},
+  {name:"Paytm",tag:"Pt",color:"#00baf2",handle:"sandbox@paytm"},
+  {name:"BHIM",tag:"B",color:"#16a34a",handle:"sandbox@upi"}
+];
 const currency=new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR",maximumFractionDigits:2});
 
 function formatTimer(seconds:number){
@@ -303,12 +309,8 @@ export default function PaymentPortal({
                   </svg>
                   <div className="gw-qr-copy">
                     <small>SCAN WITH ANY APP</small>
-                    <div className="gw-app-dots" aria-hidden="true">
-                      <span style={{background:"#4285f4"}}>G</span>
-                      <span style={{background:"#5f259f"}}>Pe</span>
-                      <span style={{background:"#111827"}}>C</span>
-                      <span style={{background:"#f59e0b"}}>a</span>
-                      <span style={{background:"#16a34a"}}>B</span>
+                    <div className="gw-app-dots" role="group" aria-label="Choose a UPI app handle">
+                      {upiQuickApps.map(app=><button key={app.name} type="button" title={`Use ${app.name} (${app.handle})`} className="gw-app-chip" style={{background:app.color}} disabled={busy} onClick={()=>{setUpiId(app.handle);setError("");}}>{app.tag}</button>)}
                     </div>
                     <button type="button" className="gw-qr-btn" disabled={busy} onClick={()=>pay("UPI QR")}>
                       {busy?"Processing…":"Simulate QR Scan & Pay"}
