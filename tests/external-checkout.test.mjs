@@ -190,9 +190,14 @@ test('external API checkout order, session validation, payment verification, and
     { status: 404 }
   );
 
-  // Dashboard shows the transaction and enqueued webhook can be delivered
+  // Dashboard shows the transaction, auto-generated paid invoice, and enqueued webhook can be delivered
   const dash = await overview(merchantSession);
   assert.ok(dash.rows.some((r) => r.id === captured.id && r.status === 'captured'));
+  const autoInvoice = dash.rows.find((r) => r.kind === 'invoice' && r.status === 'paid' && r.related === captured.id);
+  assert.ok(autoInvoice);
+  const autoInvoiceBill = await bill(autoInvoice.id);
+  assert.equal(autoInvoiceBill.status, 'paid');
+  assert.equal(autoInvoiceBill.paymentId, captured.id);
   const events = dash.rows.filter((r) => r.kind === 'event' && r.related?.endsWith(captured.id));
   assert.equal(events.length, 1);
   const delivered = await act({ session: merchantSession }, { action: 'deliver', id: events[0].id }, randomUUID());

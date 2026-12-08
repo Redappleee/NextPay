@@ -19,7 +19,7 @@ const empty:Workspace={name:"Northstar Tools",rows:[]};
 const statusFilters:Record<string,string[]>={
   Transactions:["all","captured","refunded","pending","failed"],
   "Payment links":["all","open","paid"],
-  Invoices:["all","open","paid"],
+  Invoices:["all","open","paid","refunded"],
   "API keys":["all","active","revoked"],
   Webhooks:["all","active","revoked"]
 };
@@ -177,14 +177,37 @@ export default function Dashboard({initial,now}:{initial?:Workspace;now:number})
   },[data.rows,asOf]);
 
   const {payments,gross,captured,refunded,openCheckouts,pendingHooks,days,maxDay,methods}=summary;
+  const invoiceRows=useMemo(()=>{
+    const invoices=data.rows.filter(r=>r.kind==="invoice");
+    const payById=new Map(data.rows.filter(r=>r.kind==="pay").map(p=>[p.id,p]));
+    const coveredPayments=new Set<string>(),coveredCheckouts=new Set<string>();
+    for(const inv of invoices){
+      coveredCheckouts.add(inv.id);
+      if(inv.related)coveredPayments.add(inv.related);
+    }
+    for(const p of payById.values()){
+      if(p.related&&coveredCheckouts.has(p.related)&&(p.status==="captured"||p.status==="refunded")){
+        coveredPayments.add(p.id);
+      }
+    }
+    const normalized=invoices.map(inv=>{
+      const linkedPay=inv.related?payById.get(inv.related):undefined;
+      return linkedPay&&linkedPay.status==="refunded"&&inv.status==="paid"?{...inv,status:"refunded"}:inv;
+    });
+    const synthetic=data.rows
+      .filter(r=>r.kind==="pay"&&(r.status==="captured"||r.status==="refunded")&&!coveredPayments.has(r.id))
+      .map(p=>({id:p.id,kind:"invoice",label:p.label,amount:p.amount,status:p.status==="refunded"?"refunded":"paid",related:p.related||p.id,created:p.created}));
+    return [...normalized,...synthetic].sort((a,b)=>Date.parse(b.created)-Date.parse(a.created));
+  },[data.rows]);
+
   const filtered=useMemo(()=>{
     const q=search.toLowerCase();
-    return data.rows.filter(r=>
-      r.kind===kinds[page] &&
+    const source=page==="Invoices"?invoiceRows:data.rows.filter(r=>r.kind===kinds[page]);
+    return source.filter(r=>
       (statusFilter==="all"||r.status===statusFilter) &&
       (r.label+" "+r.id+" "+r.status).toLowerCase().includes(q)
     );
-  },[data.rows,page,search,statusFilter]);
+  },[data.rows,invoiceRows,page,search,statusFilter]);
 
   function exportCsv(rows:Row[],filename:string){
     const header=["id","kind","label","amount_inr","status","related","created"].join(",");
@@ -226,7 +249,7 @@ export default function Dashboard({initial,now}:{initial?:Workspace;now:number})
       <td data-label="Amount">{Number(r.amount)?money(r.amount):"—"}</td>
       <td data-label="Date">{date(r.created)}</td>
       <td data-label="Status"><span className={"badge "+r.status}>{r.status}</span></td>
-      <td data-label="Action" className="action-cell">{["invoice","link"].includes(r.kind)?<span className="row-actions"><a href={"/checkout/"+r.id} target="_blank" rel="noreferrer">Open</a><button type="button" className="muted-btn" onClick={()=>copyText(`${originHint}/checkout/${r.id}`,r.id)}>{copiedId===r.id?"Copied":"Copy link"}</button></span>:r.kind==="pay"&&r.status==="captured"?<button disabled={busy} onClick={()=>submit({action:"refund",id:r.id})}>Refund {money(r.amount)}</button>:["key","hook"].includes(r.kind)&&r.status==="active"?<button disabled={busy} onClick={()=>submit({action:"revoke",id:r.id})}>Revoke</button>:r.kind==="event"&&r.status!=="delivered"?<button disabled={busy} onClick={()=>submit({action:"deliver",id:r.id})}>Deliver</button>:"—"}</td></tr>)}</tbody></table></div>;
+      <td data-label="Action" className="action-cell">{["invoice","link"].includes(r.kind)?(r.id.startsWith("pay_")?<span className="row-actions">{r.related?.startsWith("link_")?<a href={"/checkout/"+r.related} target="_blank" rel="noreferrer">Open</a>:<button type="button" onClick={()=>setInspectRow(r)}>View invoice</button>}</span>:<span className="row-actions"><a href={"/checkout/"+r.id} target="_blank" rel="noreferrer">Open</a><button type="button" className="muted-btn" onClick={()=>copyText(`${originHint}/checkout/${r.id}`,r.id)}>{copiedId===r.id?"Copied":"Copy link"}</button></span>):r.kind==="pay"&&r.status==="captured"?<button disabled={busy} onClick={()=>submit({action:"refund",id:r.id})}>Refund {money(r.amount)}</button>:["key","hook"].includes(r.kind)&&r.status==="active"?<button disabled={busy} onClick={()=>submit({action:"revoke",id:r.id})}>Revoke</button>:r.kind==="event"&&r.status!=="delivered"?<button disabled={busy} onClick={()=>submit({action:"deliver",id:r.id})}>Deliver</button>:"—"}</td></tr>)}</tbody></table></div>;
   }
 
   if(signedOut)return <Access/>;
@@ -249,5 +272,5 @@ export default function Dashboard({initial,now}:{initial?:Workspace;now:number})
   {filtered.length>limit&&<button className="textbtn" onClick={()=>setLimit(n=>n+40)}>Show more records ({filtered.length-limit} remaining)</button>}
   {page==="Webhooks"&&<div className="queue-section"><div className="card-title"><div><h3>Delivery queue</h3><p className="muted">Deliver events to your registered receiver. The sandbox inbox records local deliveries.</p></div>{pendingHooks.length>0&&<button type="button" className="ghost" disabled={busy} onClick={()=>void deliverPending(pendingHooks)}>Deliver all pending ({pendingHooks.length})</button>}</div>{table(data.rows.filter(r=>r.kind==="event"))}</div>}</section>}</section>
   {modal&&<div className="modal-bg" onClick={e=>{if(e.target===e.currentTarget&&!busy)setModal("");}}><div className="checkout" role="dialog" aria-modal="true" aria-label={titles[modal]}><button className="close" aria-label="Close" disabled={busy} onClick={()=>setModal("")}>×</button><p className="eyebrow">NEXTPAY · SANDBOX</p><h2>{titles[modal]}</h2>{fields(modal)}{feedback}</div></div>}
-  {inspectRow&&<div className="modal-bg" onClick={e=>{if(e.target===e.currentTarget)setInspectRow(null);}}><div className="checkout drawer" role="dialog" aria-modal="true" aria-label="Record details"><button className="close" aria-label="Close details" onClick={()=>setInspectRow(null)}>×</button><p className="eyebrow">RECORD DETAILS</p><h2>{inspectRow.label}</h2><dl className="detail-list"><dt>ID</dt><dd className="id-row"><code>{inspectRow.id}</code><button type="button" className="muted-btn" onClick={()=>copyText(inspectRow.id,"inspect-id")}>{copiedId==="inspect-id"?"Copied":"Copy"}</button></dd><dt>Type</dt><dd>{inspectRow.kind}</dd><dt>Status</dt><dd><span className={"badge "+inspectRow.status}>{inspectRow.status}</span></dd><dt>Amount</dt><dd>{Number(inspectRow.amount)?money(inspectRow.amount):"—"}</dd><dt>Created (IST)</dt><dd>{fullDate.format(new Date(inspectRow.created))}</dd>{inspectRow.related&&<><dt>Related reference</dt><dd><code>{inspectRow.related}</code></dd></>}</dl><div className="drawer-actions">{["link","invoice"].includes(inspectRow.kind)&&<><a className="primary" href={"/checkout/"+inspectRow.id} target="_blank" rel="noreferrer">Open checkout</a><button type="button" className="ghost" onClick={()=>copyText(`${originHint}/checkout/${inspectRow.id}`,inspectRow.id)}>{copiedId===inspectRow.id?"Copied link":"Copy checkout URL"}</button></>}{inspectRow.kind==="pay"&&inspectRow.status==="captured"&&<button type="button" className="primary" disabled={busy} onClick={()=>submit({action:"refund",id:inspectRow.id})}>Refund {money(inspectRow.amount)}</button>}{["key","hook"].includes(inspectRow.kind)&&inspectRow.status==="active"&&<button type="button" className="primary" disabled={busy} onClick={()=>submit({action:"revoke",id:inspectRow.id})}>Revoke</button>}{inspectRow.kind==="event"&&inspectRow.status!=="delivered"&&<button type="button" className="primary" disabled={busy} onClick={()=>submit({action:"deliver",id:inspectRow.id})}>Deliver event</button>}</div></div></div>}</main>;
+  {inspectRow&&<div className="modal-bg" onClick={e=>{if(e.target===e.currentTarget)setInspectRow(null);}}><div className="checkout drawer" role="dialog" aria-modal="true" aria-label="Record details"><button className="close" aria-label="Close details" onClick={()=>setInspectRow(null)}>×</button><p className="eyebrow">RECORD DETAILS</p><h2>{inspectRow.label}</h2><dl className="detail-list"><dt>ID</dt><dd className="id-row"><code>{inspectRow.id}</code><button type="button" className="muted-btn" onClick={()=>copyText(inspectRow.id,"inspect-id")}>{copiedId==="inspect-id"?"Copied":"Copy"}</button></dd><dt>Type</dt><dd>{inspectRow.kind}</dd><dt>Status</dt><dd><span className={"badge "+inspectRow.status}>{inspectRow.status}</span></dd><dt>Amount</dt><dd>{Number(inspectRow.amount)?money(inspectRow.amount):"—"}</dd><dt>Created (IST)</dt><dd>{fullDate.format(new Date(inspectRow.created))}</dd>{inspectRow.related&&<><dt>Related reference</dt><dd><code>{inspectRow.related}</code></dd></>}</dl><div className="drawer-actions">{["link","invoice"].includes(inspectRow.kind)&&!inspectRow.id.startsWith("pay_")&&<><a className="primary" href={"/checkout/"+inspectRow.id} target="_blank" rel="noreferrer">Open checkout</a><button type="button" className="ghost" onClick={()=>copyText(`${originHint}/checkout/${inspectRow.id}`,inspectRow.id)}>{copiedId===inspectRow.id?"Copied link":"Copy checkout URL"}</button></>}{inspectRow.id.startsWith("pay_")&&inspectRow.related?.startsWith("link_")&&<a className="primary" href={"/checkout/"+inspectRow.related} target="_blank" rel="noreferrer">Open invoice receipt</a>}{inspectRow.kind==="pay"&&inspectRow.status==="captured"&&<button type="button" className="primary" disabled={busy} onClick={()=>submit({action:"refund",id:inspectRow.id})}>Refund {money(inspectRow.amount)}</button>}{["key","hook"].includes(inspectRow.kind)&&inspectRow.status==="active"&&<button type="button" className="primary" disabled={busy} onClick={()=>submit({action:"revoke",id:inspectRow.id})}>Revoke</button>}{inspectRow.kind==="event"&&inspectRow.status!=="delivered"&&<button type="button" className="primary" disabled={busy} onClick={()=>submit({action:"deliver",id:inspectRow.id})}>Deliver event</button>}</div></div></div>}</main>;
 }
