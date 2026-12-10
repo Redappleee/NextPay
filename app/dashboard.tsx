@@ -1,8 +1,18 @@
 "use client";
 import Link from "next/link";
+import Script from "next/script";
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import "./workspace.css";
 import Access from "./access";
+
+declare global {
+  interface Window {
+    NextPay?: new (options: Record<string, unknown>) => {
+      open: () => void;
+      close: () => void;
+    };
+  }
+}
 
 type Row={id:string; kind:string; label:string; amount:number|string; status:string; related?:string; created:string};
 type Workspace={id?:string;isAdmin?:boolean;name:string; rows:Row[]};
@@ -114,11 +124,40 @@ export default function Dashboard({initial,now}:{initial?:Workspace;now:number})
     const encoded=JSON.stringify(body);
     if(encoded!==attempt.current.body)attempt.current={body:encoded,key:crypto.randomUUID()};
     try{
-      const res=await fetch("/api/workspace",{method:"POST",headers:{"Content-Type":"application/json","Idempotency-Key":attempt.current.key},body:encoded});
+      const isPayPopup=modal==="pay" && body.action==="link";
+      const endpoint=isPayPopup?"/api/demo/checkout":"/api/workspace";
+      const payload=isPayPopup?JSON.stringify({amount:body.amount,reference:body.label}):encoded;
+      const res=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json","Idempotency-Key":attempt.current.key},body:payload});
       if(res.status===401){setSignedOut(true);setReady(false);return;}
       const result=await res.json();if(!res.ok)throw Error(result.error);
       if(result.secret)setSecret(result.secret);
-      if(modal==="pay" && body.action==="link"){location.assign("/checkout/"+result.id);return;}
+      if(isPayPopup){
+        setModal("");attempt.current={key:"",body:""};
+        if(window.NextPay&&result.public_key&&result.session_token){
+          new window.NextPay({
+            key:result.public_key,
+            order_id:result.order_id||result.id,
+            session_token:result.session_token,
+            name:data.name,
+            description:result.label||String(body.label||"Checkout"),
+            handler:()=>{
+              void refresh(true);
+              setMessage("Payment captured and invoice added to Invoices.");
+            },
+            onFailure:()=>{
+              void refresh(true);
+              setMessage("Payment was declined.");
+            },
+            onPending:()=>{
+              void refresh(true);
+              setMessage("Payment marked pending confirmation.");
+            },
+            modal:{ondismiss:()=>{void refresh(true);}}
+          }).open();
+          return;
+        }
+        location.assign("/checkout/"+result.id);return;
+      }
       setModal("");setInspectRow(null);attempt.current={key:"",body:""};await refresh();
       setMessage(result.status==="failed"?"Simulation recorded as failed.":"Saved to the sandbox.");
     }catch(e){setMessage(e instanceof Error?e.message:"Request failed. Retry to continue.");}
@@ -254,7 +293,7 @@ export default function Dashboard({initial,now}:{initial?:Workspace;now:number})
   function navigate(name:string){setPage(name);setLimit(40);setSearch("");setStatusFilter("all");setSecret("");setMessage("");}
   const availableFilters=statusFilters[page];
 
-  return <main className="merchant-layout"><aside><div className="brand"><img className="brandmark" src="/brand-icon.png" width={32} height={32} alt="" />nextpay</div><div className="merchant"><span className="avatar">{data.name.slice(0,2).toUpperCase()}</span><span><b>{data.name}</b><small>Merchant workspace</small></span></div><select className="section-picker" aria-label="Workspace section" value={page} onChange={e=>navigate(e.target.value)}>{pages.map(name=><option key={name}>{name}</option>)}</select><nav aria-label="Workspace">{pages.map((name,i)=><button key={name} className={page===name?"active":""} onClick={()=>navigate(name)}><span aria-hidden className="icon">{["▦","↕","⌁","▤","↩","⌘","◎","⚙"][i]}</span>{name}{name==="Webhooks"&&pendingHooks.length>0&&<span className="nav-pill">{pendingHooks.length}</span>}</button>)}</nav><div className="side-bottom sandbox"><span className="dot"/>Sandbox environment</div></aside>
+  return <main className="merchant-layout"><Script src="/sdk/checkout.js" strategy="afterInteractive"/><aside><div className="brand"><img className="brandmark" src="/brand-icon.png" width={32} height={32} alt="" />nextpay</div><div className="merchant"><span className="avatar">{data.name.slice(0,2).toUpperCase()}</span><span><b>{data.name}</b><small>Merchant workspace</small></span></div><select className="section-picker" aria-label="Workspace section" value={page} onChange={e=>navigate(e.target.value)}>{pages.map(name=><option key={name}>{name}</option>)}</select><nav aria-label="Workspace">{pages.map((name,i)=><button key={name} className={page===name?"active":""} onClick={()=>navigate(name)}><span aria-hidden className="icon">{["▦","↕","⌁","▤","↩","⌘","◎","⚙"][i]}</span>{name}{name==="Webhooks"&&pendingHooks.length>0&&<span className="nav-pill">{pendingHooks.length}</span>}</button>)}</nav><div className="side-bottom sandbox"><span className="dot"/>Sandbox environment</div></aside>
   <section className="workspace"><header><div><div className="crumb">{data.name} / Merchant workspace</div><h1>{page}</h1></div><div className="head-actions"><button type="button" className="ghost" disabled={refreshing} onClick={()=>void refresh(true).catch(e=>setMessage(e.message))}>{refreshing?"Syncing…":"↻ Refresh"}</button><button type="button" className="ghost" onClick={async()=>{try{const res=await fetch("/api/auth",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({mode:"logout"})});if(!res.ok)throw Error();location.replace("/");}catch{setMessage("Sign-out failed. Please try again.");}}}>Sign out</button><button className="primary" disabled={!ready} onClick={()=>open("pay")}>+ Create payment</button></div></header>
   {feedback}{!ready&&<p>Loading workspace…</p>}
   {page==="Overview"?<><div className="hero"><div><p className="eyebrow">ACCOUNT ACTIVITY</p><h2>Payment overview</h2><p className="muted">INR · Sandbox payments · {openCheckouts} open checkout{openCheckouts===1?"":"s"}</p></div><div className="quick-pills"><button type="button" className="ghost" onClick={()=>open("link")}>+ Payment link</button><button type="button" className="ghost" onClick={()=>open("invoice")}>+ Invoice</button></div></div><section className="stats">{[["Net volume",money(captured-refunded)],["Successful payments",gross.length],["Success rate",payments.length?Math.round(gross.length/payments.length*100)+"%":"—"],["Average payment",money(gross.length?captured/gross.length:0)]].map(([label,value])=><article key={label}><p>{label}</p><strong>{value}</strong></article>)}</section>

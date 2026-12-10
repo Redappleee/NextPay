@@ -9,6 +9,7 @@ import {
   closeDatabase,
   createApiOrder,
   createDemoOrder,
+  demoSessionInfo,
   overview,
   validateCheckoutSession,
   verifyApiPayment,
@@ -270,4 +271,29 @@ test('demo storefront order creation and verification work end-to-end without ex
   assert.equal(verified.verified, true);
   assert.equal(verified.amount, 149900);
   assert.equal(verified.payment_id, paid.id);
+});
+
+test('demoSessionInfo and signed-in createDemoOrder save directly to merchant workspace', async () => {
+  const anon = await demoSessionInfo(null);
+  assert.deepEqual(anon, { signedIn: false, merchantName: null });
+
+  const merchantSession = await authenticate('register', `${randomUUID()}@popup.test`, 'popup-secret-password');
+  const signedIn = await demoSessionInfo(merchantSession);
+  assert.deepEqual(signedIn, { signedIn: true, merchantName: 'Northstar Tools' });
+
+  const order = await createDemoOrder(
+    {
+      session: merchantSession,
+      amount: 25000,
+      reference: 'Dashboard popup payment',
+      allowedOrigin: 'https://nextpay-theta.vercel.app',
+    },
+    'dash-popup-1'
+  );
+  assert.ok(order.order_id.startsWith('link_'));
+  assert.equal(order.amount, 25000);
+  assert.equal(order.label, 'Dashboard popup payment');
+
+  const dash = await overview(merchantSession);
+  assert.ok(dash.rows.some((item) => item.id === order.order_id && item.label === 'Dashboard popup payment'));
 });

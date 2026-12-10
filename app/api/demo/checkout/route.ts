@@ -1,10 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { trustedJsonOrigin } from '@/lib/origin.mjs';
-import { createDemoOrder, Fault, verifyDemoOrder } from '@/lib/store.mjs';
+import { createDemoOrder, demoSessionInfo, Fault, verifyDemoOrder } from '@/lib/store.mjs';
 
 export async function GET(req: NextRequest) {
   try {
     const orderId = req.nextUrl.searchParams.get('order_id');
+    if (!orderId) {
+      const info = await demoSessionInfo(req.cookies.get('np_session')?.value);
+      return NextResponse.json(info, { headers: { 'Cache-Control': 'no-store' } });
+    }
     const paymentId = req.nextUrl.searchParams.get('payment_id') || undefined;
     const result = await verifyDemoOrder({ orderId, paymentId });
     return NextResponse.json(result, { headers: { 'Cache-Control': 'no-store' } });

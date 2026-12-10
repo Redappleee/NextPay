@@ -1,12 +1,14 @@
 .demo-shell { min-height: 100svh; background: #f4f7f6; padding: clamp(16px, 4vw, 44px); color: #172321; }
-.demo-wrap { width: min(1080px, 100%); margin: 0 auto; display: grid; gap: 22px; }
+.demo-wrap { width: min(1100px, 100%); margin: 0 auto; display: grid; gap: 22px; }
 .demo-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; background: #fff; padding: 14px 20px; border-radius: 14px; border: 1px solid #e1e8e4; }
 .demo-brand { display: flex; align-items: center; gap: 12px; }
 .demo-brand img { display: block; width: 32px; height: 32px; padding: 4px; background: #183b35; border-radius: 8px; }
 .demo-brand strong { display: block; font-size: 16px; }
 .demo-brand small { display: block; font-size: 12px; color: #5f6f69; }
+.demo-nav-links { display: flex; gap: 14px; align-items: center; }
 .demo-back { color: #087b6e; font-weight: 700; text-decoration: none; font-size: 13px; }
 .demo-grid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr); gap: 20px; align-items: start; }
+.demo-side { display: grid; gap: 16px; }
 .demo-card { background: #fff; border: 1px solid #e1e8e4; border-radius: 16px; padding: 24px; }
 .demo-eyebrow { margin: 0 0 6px; font-size: 11px; font-weight: 800; letter-spacing: .08em; color: #087b6e; }
 .demo-card h1 { margin: 0 0 8px; font-size: 26px; letter-spacing: -.03em; }
@@ -18,15 +20,29 @@
 .demo-product small { display: block; font-size: 12px; color: #697872; margin-top: 2px; }
 .demo-product span { font-weight: 800; color: #172321; font-size: 15px; }
 .demo-product.active { border-color: #087b6e; background: #edf8f4; }
-.demo-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 14px; }
-.demo-fields label, .demo-key-box label { display: grid; gap: 6px; font-size: 12px; font-weight: 700; color: #394a44; }
-.demo-fields input, .demo-key-box input { width: 100%; padding: 10px 12px; border: 1px solid #cbd7d1; border-radius: 8px; font-size: 14px; background: #fff; }
+.demo-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 12px; }
+.demo-email-row { margin-bottom: 14px; }
+.demo-fields label, .demo-email-row label, .demo-key-box label { display: grid; gap: 6px; font-size: 12px; font-weight: 700; color: #394a44; }
+.demo-fields input, .demo-email-row input, .demo-key-box input { width: 100%; padding: 10px 12px; border: 1px solid #cbd7d1; border-radius: 8px; font-size: 14px; background: #fff; }
 .demo-key-box { margin-bottom: 16px; font-size: 12px; color: #5b6a64; }
 .demo-key-box summary { cursor: pointer; font-weight: 700; margin-bottom: 8px; }
 .demo-pay-btn { width: 100%; min-height: 48px; border-radius: 10px; background: #111827; color: #fff; font-size: 15px; font-weight: 700; padding: 12px 18px; }
 .demo-pay-btn:hover:not(:disabled) { background: #1f2937; }
 .demo-verified-box { background: #e6f7ef; border: 1px solid #9fdcc0; color: #115e43; padding: 14px; border-radius: 10px; margin-bottom: 14px; font-size: 13px; }
 .demo-verified-box p { margin: 4px 0 0; overflow-wrap: anywhere; }
+.demo-receipt-links { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 10px; }
+.demo-receipt-links a { color: #087b6e; font-weight: 800; text-decoration: none; font-size: 12px; }
+.demo-receipt-links a:hover { text-decoration: underline; }
+.demo-orders { display: grid; gap: 8px; margin-bottom: 16px; }
+.demo-order-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border: 1px solid #e1e8e4; border-radius: 9px; background: #fafcfb; }
+.demo-order-row strong { display: block; font-size: 13px; }
+.demo-order-row small { display: block; font-size: 11px; color: #5f6f69; }
+.demo-status { font-weight: 800; text-transform: capitalize; }
+.demo-status.paid { color: #0d8a66; }
+.demo-status.failed { color: #c55f4c; }
+.demo-status.pending { color: #9a5b13; }
+.demo-order-btn { border: 1px solid #cbd7d1; border-radius: 7px; padding: 6px 10px; font-size: 12px; font-weight: 700; color: #087b6e; background: #fff; text-decoration: none; }
+.demo-log-title { margin: 12px 0 10px; font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; color: #5f6f69; }
 .demo-logs { display: grid; gap: 10px; }
 .demo-log { padding: 12px; border-radius: 9px; background: #f7f9f8; border-left: 3px solid #cbd7d1; }
 .demo-log.ok { border-left-color: #0d8a66; background: #f0faf5; }
