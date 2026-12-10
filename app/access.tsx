@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import {FormEvent,useState} from "react";
 import "./access.css";
 export default function Access({destination="/"}:{destination?: "/"|"/admin"}){
@@ -24,5 +25,5 @@ export default function Access({destination="/"}:{destination?: "/"|"/admin"}){
     <label>Password<input key={String(register)} required type="password" name="password" autoComplete={register?"new-password":"current-password"} minLength={register?12:1} maxLength={256}/></label>
     {register&&<p>Use at least 12 characters.</p>}{error&&<p role="alert">{error}</p>}
     <button className="access-submit" disabled={busy}>{busy?"Please wait…":register?"Create account":"Sign in"}</button>
-  </form><p className="access-switch">{register?"Already have an account?":"New to NextPay?"} <button disabled={busy} onClick={()=>{setRegister(!register);setError("");}}>{register?"Sign in":"Create an account"}</button></p></div></section></main>;
+  </form><p className="access-switch">{register?"Already have an account?":"New to NextPay?"} <button disabled={busy} onClick={()=>{setRegister(!register);setError("");}}>{register?"Sign in":"Create an account"}</button></p><p className="access-demo"><Link href="/demo">Try live external checkout popup demo →</Link></p></div></section></main>;
 }

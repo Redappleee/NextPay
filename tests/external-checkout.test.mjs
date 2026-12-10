@@ -8,9 +8,11 @@ import {
   bill,
   closeDatabase,
   createApiOrder,
+  createDemoOrder,
   overview,
   validateCheckoutSession,
   verifyApiPayment,
+  verifyDemoOrder,
 } from '../lib/store.mjs';
 import { createCheckoutToken } from '../lib/checkout-session.mjs';
 
@@ -225,4 +227,34 @@ test('checkout SDK exposes NextPay constructor, open/close, and postMessage vali
   assert.match(sdk, /NextPay\.prototype\.close/);
   assert.match(sdk, /event\.origin !== expectedOrigin/);
   assert.match(sdk, /event\.source !== frame\.contentWindow/);
+});
+
+test('demo storefront order creation and verification work end-to-end without exposing secret keys', async () => {
+  const demoOrder = await createDemoOrder(
+    { amount: 149900, reference: 'Developer Fleece Hoodie', allowedOrigin: 'https://nextpay-theta.vercel.app' },
+    'demo-order-1'
+  );
+  assert.ok(demoOrder.order_id.startsWith('link_'));
+  assert.ok(demoOrder.public_key.startsWith('pk_test_'));
+  assert.ok(demoOrder.session_token.includes('.'));
+  assert.ok(!JSON.stringify(demoOrder).includes('np_test_'));
+
+  const paid = await act(
+    { publicId: demoOrder.order_id },
+    {
+      action: 'pay',
+      label: 'Sandbox Cards (Mastercard •••• 5555)',
+      embed: true,
+      session_token: demoOrder.session_token,
+      public_key: demoOrder.public_key,
+      origin: 'https://nextpay-theta.vercel.app',
+    },
+    'demo-pay-1'
+  );
+  assert.equal(paid.status, 'captured');
+
+  const verified = await verifyDemoOrder({ orderId: demoOrder.order_id, paymentId: paid.id });
+  assert.equal(verified.verified, true);
+  assert.equal(verified.amount, 149900);
+  assert.equal(verified.payment_id, paid.id);
 });

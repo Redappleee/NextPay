@@ -15,10 +15,12 @@
 .gw-summary-label{margin:0 0 6px;font-size:13px;font-weight:600;color:#4b5563}
 .gw-summary-total{display:block;font-size:28px;font-weight:800;letter-spacing:-.03em;color:#111827}
 .gw-summary-sub{margin:6px 0 0;font-size:12px;color:#6b7280;overflow-wrap:anywhere}
-.gw-payer-card{display:flex;align-items:center;gap:10px;padding:12px 16px;font-size:13px;font-weight:600;color:#1f2937}
+.gw-payer-card{display:flex;align-items:center;gap:10px;padding:12px 16px;font-size:13px;font-weight:600;color:#1f2937;width:100%;text-align:left;cursor:pointer;border:0}
 .gw-payer-text{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .gw-payer-icon{color:#3a7fd9;font-size:14px}
 .gw-chevron{margin-left:auto;color:#6b7280;font-size:17px}
+.gw-payer-edit{display:grid;gap:8px;background:rgba(16,42,67,.28);padding:10px;border-radius:10px}
+.gw-payer-edit input{width:100%;padding:8px 10px;border-radius:7px;border:1px solid rgba(255,255,255,.28);background:rgba(255,255,255,.96);color:#111827;font-size:12px}
 .gw-customer-meta{margin:-4px 2px 0;font-size:12px;color:rgba(255,255,255,.9);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .gw-aside-foot{margin-top:auto;display:flex;flex-direction:column;gap:4px}
 .gw-art{width:100%;max-width:240px;height:auto;align-self:center;opacity:.95}
@@ -41,7 +43,9 @@
 .gw-detail{padding:20px 24px;display:flex;flex-direction:column;gap:14px;min-width:0}
 .gw-card{border:1px solid #e5e7eb;border-radius:12px;padding:16px;background:#fff}
 .gw-card-head{display:flex;align-items:center;justify-content:space-between;font-size:13px;font-weight:700;color:#1f2937;margin-bottom:12px}
+.gw-qr-meta{display:flex;align-items:center;gap:8px}
 .gw-mini-timer{font-size:11px;font-weight:600;color:#6b7280}
+.gw-refresh-qr{font-size:11px;font-weight:700;color:#1d5eb8;padding:2px 6px;border-radius:5px;background:#eef4fc}
 .gw-qr-row{display:flex;align-items:center;gap:18px;flex-wrap:wrap}
 .gw-qr{width:112px;height:112px;border:1px solid #e5e7eb;border-radius:8px;padding:6px;background:#fff;flex-shrink:0}
 .gw-qr-copy{display:flex;flex-direction:column;gap:8px;min-width:0}
@@ -52,6 +56,13 @@
 .gw-qr-btn{align-self:flex-start;border:1px solid #d1d5db;border-radius:7px;padding:7px 12px;font-size:12px;font-weight:700;color:#1d5eb8;background:#f8fafc}
 .gw-qr-btn:hover{background:#eef4fc}
 .gw-field-label{display:block;margin:0 0 8px;font-size:13px;font-weight:700;color:#1f2937}
+.gw-upi-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.gw-upi-head .gw-field-label{margin:0}
+.gw-verified-pill{font-size:11px;font-weight:700;color:#15803d;background:#dcfce7;padding:2px 8px;border-radius:999px}
+.gw-upi-row{display:flex;gap:8px;align-items:stretch;margin-bottom:12px}
+.gw-upi-row .gw-input{margin-bottom:0}
+.gw-verify-btn{padding:0 14px;border-radius:8px;border:1px solid #d1d5db;background:#f8fafc;color:#1f2937;font-size:13px;font-weight:700;flex-shrink:0}
+.gw-verify-btn:hover:not(:disabled){background:#eef4fc;border-color:#93c5fd;color:#1d5eb8}
 .gw-input{width:100%;border:1px solid #d1d5db;border-radius:8px;padding:11px 12px;font-size:14px;color:#111827;background:#fff;margin-bottom:12px}
 .gw-input:focus{outline:2px solid #2563eb;outline-offset:1px}
 .gw-pay-btn{width:100%;min-height:46px;border-radius:8px;background:#111827;color:#fff;font-size:14px;font-weight:700;padding:10px 16px;transition:background .12s ease}
@@ -60,6 +71,15 @@
 .gw-choice{display:flex;align-items:center;gap:10px;padding:11px 12px;border:1px solid #e5e7eb;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer}
 .gw-choice.active{border-color:#1d5eb8;background:#f0f6ff}
 .gw-choice input{accent-color:#1d5eb8}
+.gw-choice-tag{margin-left:auto;font-size:11px;font-weight:700;color:#4b5563;background:#f3f4f6;padding:2px 7px;border-radius:6px}
+.gw-emi-sub{color:#6b7280;font-weight:500}
+.gw-empty-note{margin:4px 0;font-size:12px;color:#6b7280}
+.gw-challenge{padding:24px}
+.gw-challenge-tag{margin:0 0 6px;font-size:11px;font-weight:800;letter-spacing:.08em;color:#1d5eb8}
+.gw-challenge h3{margin:0 0 8px;font-size:20px}
+.gw-challenge-copy{margin:0 0 16px;font-size:13px;color:#4b5563}
+.gw-link-back{margin-top:12px;font-size:13px;font-weight:600;color:#4b5563}
+.gw-auto-return{font-size:12px;font-weight:700;color:#1d5eb8}
 .gw-testing{font-size:12px;color:#6b7280}
 .gw-testing summary{cursor:pointer;font-weight:600}
 .gw-outcome-row{display:flex;gap:16px;flex-wrap:wrap;padding-top:10px}

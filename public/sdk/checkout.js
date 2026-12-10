@@ -23,8 +23,8 @@
     var target;
     if (options.embedUrl) {
       target = new URL(options.embedUrl, baseOrigin);
-    } else if (options.checkoutUrl) {
-      target = new URL(options.checkoutUrl, baseOrigin);
+    } else if (options.checkoutUrl || options.checkout_url) {
+      target = new URL(options.checkoutUrl || options.checkout_url, baseOrigin);
     } else if (options.order_id || options.id) {
       var orderId = options.order_id || options.id;
       target = new URL('/checkout/' + encodeURIComponent(orderId), baseOrigin);
@@ -43,6 +43,9 @@
       if (options.prefill.name) target.searchParams.set('prefill_name', String(options.prefill.name).slice(0, 80));
       if (options.prefill.email) target.searchParams.set('prefill_email', String(options.prefill.email).slice(0, 120));
       if (options.prefill.contact) target.searchParams.set('prefill_contact', String(options.prefill.contact).slice(0, 30));
+      if (options.prefill.vpa || options.prefill.upi) {
+        target.searchParams.set('prefill_upi', String(options.prefill.vpa || options.prefill.upi).slice(0, 80));
+      }
     }
     target.searchParams.set('origin', global.location.origin);
     if (nonce) target.searchParams.set('nonce', nonce);
@@ -60,9 +63,11 @@
     this._overlay = null;
     this._frame = null;
     this._fallbackTimer = null;
+    this._autoCloseTimer = null;
     this._cleanup = null;
     this._nonce = '';
     this._ready = false;
+    this._completed = false;
   }
 
   NextPay.prototype.on = function (eventName, callback) {
@@ -87,7 +92,7 @@
   };
 
   NextPay.prototype.close = function () {
-    if (typeof this._cleanup === 'function') this._cleanup('programmatic');
+    if (typeof this._cleanup === 'function') this._cleanup(this._completed ? 'complete' : 'programmatic');
   };
 
   NextPay.prototype.open = function () {
@@ -98,6 +103,7 @@
     var nonce = randomNonce();
     self._nonce = nonce;
     self._ready = false;
+    self._completed = false;
 
     var iframeUrl = buildCheckoutUrl(self.options, self.baseOrigin, nonce, true);
     var hostedUrl = buildCheckoutUrl(self.options, self.baseOrigin, '', false);
@@ -109,14 +115,14 @@
     overlay.setAttribute('aria-modal', 'true');
     overlay.setAttribute('aria-label', 'NextPay Checkout');
     overlay.style.cssText =
-      'position:fixed;inset:0;z-index:2147483647;background:rgba(15,23,42,0.58);display:flex;' +
+      'position:fixed;inset:0;z-index:2147483647;background:rgba(15,23,42,0.6);display:flex;' +
       (isMobile ? 'align-items:flex-end;justify-content:center;padding:0;' : 'align-items:center;justify-content:center;padding:16px;') +
-      'backdrop-filter:blur(2px);';
+      'backdrop-filter:blur(3px);';
 
     var container = document.createElement('div');
     container.style.cssText = isMobile
       ? 'position:relative;width:100%;height:94vh;max-height:94vh;border-radius:18px 18px 0 0;overflow:hidden;background:#fff;box-shadow:0 -12px 40px rgba(15,35,66,0.3);'
-      : 'position:relative;width:min(940px,100%);height:min(620px,92vh);border-radius:18px;overflow:hidden;background:#fff;box-shadow:0 24px 60px rgba(15,35,66,0.35);';
+      : 'position:relative;width:min(940px,100%);height:min(640px,92vh);border-radius:18px;overflow:hidden;background:#fff;box-shadow:0 24px 60px rgba(15,35,66,0.35);';
 
     var frame = document.createElement('iframe');
     frame.src = iframeUrl.toString();
@@ -161,6 +167,10 @@
         clearTimeout(self._fallbackTimer);
         self._fallbackTimer = null;
       }
+      if (self._autoCloseTimer) {
+        clearTimeout(self._autoCloseTimer);
+        self._autoCloseTimer = null;
+      }
       global.removeEventListener('message', onMessage);
       global.removeEventListener('keydown', onKeyDown);
       overlay.parentNode.removeChild(overlay);
@@ -168,7 +178,7 @@
       self._overlay = null;
       self._frame = null;
       self._cleanup = null;
-      if (reason === 'dismiss') {
+      if (reason === 'dismiss' && !self._completed) {
         if (self.options.modal && typeof self.options.modal.ondismiss === 'function') {
           self.options.modal.ondismiss();
         }
@@ -176,13 +186,15 @@
           self.options.onCancel();
         }
         self._emit('modal.dismiss', { order_id: orderId });
+      } else if (reason === 'complete') {
+        self._emit('modal.close', { order_id: orderId, completed: true });
       }
     }
 
     self._cleanup = cleanup;
 
     function onKeyDown(e) {
-      if (e.key === 'Escape') cleanup('dismiss');
+      if (e.key === 'Escape') cleanup(self._completed ? 'complete' : 'dismiss');
     }
 
     function onMessage(event) {
@@ -201,6 +213,7 @@
         fallbackBar.style.display = 'none';
         self._emit('ready', event.data);
       } else if (event.data.type === 'nextpay:success') {
+        self._completed = true;
         var responsePayload = {
           nextpay_order_id: event.data.nextpay_order_id || event.data.order_id || orderId,
           nextpay_payment_id: event.data.nextpay_payment_id || event.data.paymentId,
@@ -214,6 +227,12 @@
           self.options.handler(responsePayload);
         }
         self._emit('payment.success', responsePayload);
+        if (self.options.autoClose !== false) {
+          var delay = Number(self.options.autoCloseMs);
+          self._autoCloseTimer = setTimeout(function () {
+            cleanup('complete');
+          }, Number.isFinite(delay) && delay >= 0 ? delay : 1800);
+        }
       } else if (event.data.type === 'nextpay:failed') {
         if (typeof self.options.onFailure === 'function') {
           self.options.onFailure(event.data);
@@ -225,7 +244,7 @@
         }
         self._emit('payment.pending', event.data);
       } else if (event.data.type === 'nextpay:dismiss') {
-        cleanup('dismiss');
+        cleanup(self._completed ? 'complete' : 'dismiss');
       }
     }
 
@@ -233,7 +252,7 @@
       cleanup('dismiss');
     });
     overlay.addEventListener('click', function (e) {
-      if (e.target === overlay) cleanup('dismiss');
+      if (e.target === overlay) cleanup(self._completed ? 'complete' : 'dismiss');
     });
     global.addEventListener('message', onMessage);
     global.addEventListener('keydown', onKeyDown);
@@ -247,7 +266,7 @@
           fallbackBar.style.display = 'flex';
         }
       }
-    }, Number(self.options.fallbackTimeoutMs) || 5000);
+    }, Number(self.options.fallbackTimeoutMs) || 6000);
 
     return self;
   };

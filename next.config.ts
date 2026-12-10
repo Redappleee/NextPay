@@ -23,6 +23,7 @@ const config: NextConfig = {
     return [
       { source: "/", headers: denyEmbedHeaders },
       { source: "/login", headers: denyEmbedHeaders },
+      { source: "/demo", headers: denyEmbedHeaders },
       { source: "/admin/:path*", headers: denyEmbedHeaders },
       { source: "/api/:path*", headers: denyEmbedHeaders },
       {

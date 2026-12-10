@@ -17,6 +17,7 @@ type Search=Promise<{
   prefill_name?:string|string[];
   prefill_email?:string|string[];
   prefill_contact?:string|string[];
+  prefill_upi?:string|string[];
 }>;
 
 const pick=(v?:string|string[])=>typeof v==="string"?v.trim():"";
@@ -57,7 +58,8 @@ export default async function Checkout({params,searchParams}:{params:Promise<{id
     prefill={{
       name:pick(query.prefill_name).slice(0,80),
       email:pick(query.prefill_email).slice(0,120),
-      contact:pick(query.prefill_contact).slice(0,30)
+      contact:pick(query.prefill_contact).slice(0,30),
+      upi:pick(query.prefill_upi).slice(0,80)
     }}
   />;
 }

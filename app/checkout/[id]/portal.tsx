@@ -4,8 +4,9 @@ import "./portal.css";
 
 type OptionId="Recommended"|"UPI"|"Cards"|"Netbanking"|"Wallet"|"EMI"|"Pay Later";
 type Outcome="capture"|"decline"|"pending";
+type Challenge=null|{kind:"otp";method:string}|{kind:"bank";method:string;bank:string};
 type Order={id:string;name:string;label:string;kind:string;amount:string|number;status:string;paymentId?:string;refunded?:boolean};
-type Prefill={name?:string;email?:string;contact?:string};
+type Prefill={name?:string;email?:string;contact?:string;upi?:string};
 type Props={
   order:Order;
   initialEmbed?:boolean;
@@ -27,11 +28,23 @@ const options:{id:OptionId;title:string;badges:string[]}[]=[
   {id:"EMI",title:"EMI",badges:["#0f766e","#1d4ed8","#b45309"]},
   {id:"Pay Later",title:"Pay Later",badges:["#7b1fa2","#c62828","#00838f"]}
 ];
-const cardChoices=["Visa •••• 4242 (Test Credit)","Mastercard •••• 5555 (Test Debit)","RuPay •••• 8888 (Sandbox Card)"];
-const bankChoices=["NextPay Demo Bank","HDFC Sandbox","ICICI Sandbox","SBI Sandbox","Axis Sandbox"];
-const walletChoices=["NextPay Wallet","PhonePe Sandbox","Amazon Pay Sandbox","Mobikwik Sandbox"];
-const emiChoices=["3 Months · 0% No-Cost EMI (Sandbox)","6 Months · Standard EMI (Sandbox)","12 Months · Cardless EMI (Sandbox)"];
-const payLaterChoices=["Simpl Sandbox","LazyPay Sandbox","ICICI PayLater Sandbox"];
+const cardChoices=[
+  {id:"visa",label:"Visa •••• 4242 · Instant Sandbox",tag:"Fast",flow:"instant" as const},
+  {id:"mc",label:"Mastercard •••• 5555 · 3DS OTP",tag:"OTP",flow:"otp" as const},
+  {id:"rupay",label:"RuPay •••• 8888 · Test Decline",tag:"Decline",flow:"decline" as const}
+];
+const bankChoices=["NextPay Demo Bank","HDFC Sandbox","ICICI Sandbox","SBI Sandbox","Axis Sandbox","Kotak Sandbox"];
+const walletChoices=[
+  {name:"NextPay Wallet",balance:"₹25,000.00"},
+  {name:"PhonePe Sandbox",balance:"₹14,200.00"},
+  {name:"Amazon Pay Sandbox",balance:"₹9,850.00"},
+  {name:"Mobikwik Sandbox",balance:"₹6,400.00"}
+];
+const payLaterChoices=[
+  {name:"Simpl Sandbox",limit:"Eligible up to ₹50,000"},
+  {name:"LazyPay Sandbox",limit:"Pay in 15 days · 0% fee"},
+  {name:"ICICI PayLater Sandbox",limit:"Instant sandbox credit"}
+];
 const upiQuickApps=[
   {name:"GPay",tag:"G",color:"#4285f4",handle:"sandbox@okaxis"},
   {name:"PhonePe",tag:"Pe",color:"#5f259f",handle:"sandbox@ybl"},
@@ -78,12 +91,21 @@ export default function PaymentPortal({
   prefill={}
 }:Props){
   const [selected,setSelected]=useState<OptionId>("Recommended");
-  const [upiId,setUpiId]=useState("sandbox@okicici");
-  const [card,setCard]=useState(cardChoices[0]);
+  const [upiId,setUpiId]=useState(prefill.upi||"sandbox@okicici");
+  const [vpaVerified,setVpaVerified]=useState(true);
+  const [qrNonce,setQrNonce]=useState(0);
+  const [cardId,setCardId]=useState(cardChoices[0].id);
   const [bank,setBank]=useState(bankChoices[0]);
-  const [wallet,setWallet]=useState(walletChoices[0]);
-  const [emi,setEmi]=useState(emiChoices[0]);
-  const [payLater,setPayLater]=useState(payLaterChoices[0]);
+  const [bankQuery,setBankQuery]=useState("");
+  const [wallet,setWallet]=useState(walletChoices[0].name);
+  const [emiMonths,setEmiMonths]=useState<3|6|12>(3);
+  const [payLater,setPayLater]=useState(payLaterChoices[0].name);
+  const [payerName,setPayerName]=useState(prefill.name||"");
+  const [payerContact,setPayerContact]=useState(prefill.contact||"");
+  const [payerEmail,setPayerEmail]=useState(prefill.email||"");
+  const [editingPayer,setEditingPayer]=useState(false);
+  const [challenge,setChallenge]=useState<Challenge>(null);
+  const [otpInput,setOtpInput]=useState("123456");
   const [secondsLeft,setSecondsLeft]=useState(682);
   const [stage,setStage]=useState<"select"|"processing"|"paid"|"failed"|"pending">(
     sessionError?"failed":order.status==="paid"?"paid":"select"
@@ -95,9 +117,28 @@ export default function PaymentPortal({
   const [paidVia,setPaidVia]=useState<string>("");
   const [embedded,setEmbedded]=useState(initialEmbed);
   const inFlight=useRef(false),attempt=useRef({key:"",body:""});
-  const total=currency.format(Number(order.amount)/100);
-  const matrix=useMemo(()=>qrCells(order.id),[order.id]);
-  const customerTag=prefill.contact||prefill.email||prefill.name||upiId.trim()||"sandbox@okicici";
+  const totalPaise=Number(order.amount);
+  const total=currency.format(totalPaise/100);
+  const matrix=useMemo(()=>qrCells(`upi://pay?pa=nextpay@sandbox&pn=${order.name}&am=${(totalPaise/100).toFixed(2)}&tr=${order.id}&v=${qrNonce}`),[order.id,order.name,totalPaise,qrNonce]);
+  const customerTag=payerContact||payerEmail||payerName||upiId.trim()||"sandbox@okicici";
+
+  const emiPlans=useMemo(()=>{
+    const rupees=totalPaise/100;
+    return ([
+      {months:3 as const,rate:0,label:"0% p.a. No-Cost EMI"},
+      {months:6 as const,rate:12,label:"12% p.a. Sandbox EMI"},
+      {months:12 as const,rate:14,label:"14% p.a. Sandbox EMI"}
+    ]).map(plan=>{
+      const interest=rupees*(plan.rate/100)*(plan.months/12);
+      const monthly=Math.max(1,Math.round(((rupees+interest)/plan.months)*100)/100);
+      return {...plan,monthly:currency.format(monthly)};
+    });
+  },[totalPaise]);
+
+  const filteredBanks=useMemo(()=>{
+    const q=bankQuery.trim().toLowerCase();
+    return q?bankChoices.filter(b=>b.toLowerCase().includes(q)):bankChoices;
+  },[bankQuery]);
 
   function notifyHost(type:string,extra:Record<string,unknown>={}){
     const target=parentOrigin||"*";
@@ -119,32 +160,72 @@ export default function PaymentPortal({
     return ()=>clearInterval(id);
   },[stage,sessionError]);
 
+  function verifyVpa(){
+    const trimmed=upiId.trim();
+    if(!/^[a-zA-Z0-9._-]{2,}@[a-zA-Z0-9.-]{2,}$/.test(trimmed)){
+      setVpaVerified(false);
+      setError("Enter a valid UPI ID (for example sandbox@okicici).");
+      return false;
+    }
+    setError("");
+    setVpaVerified(true);
+    return true;
+  }
+
   function methodSummary(overrideMethod?:string){
     if(overrideMethod)return overrideMethod;
     if(selected==="Recommended"||selected==="UPI")return `UPI (${upiId.trim()||"sandbox@okicici"})`;
-    if(selected==="Cards")return `Cards (${card.split(" (")[0]})`;
+    if(selected==="Cards"){
+      const c=cardChoices.find(x=>x.id===cardId)||cardChoices[0];
+      return `Cards (${c.label.split(" · ")[0]})`;
+    }
     if(selected==="Netbanking")return `Netbanking (${bank})`;
     if(selected==="Wallet")return `Wallet (${wallet})`;
-    if(selected==="EMI")return `EMI (${emi.split(" · ")[0]})`;
+    if(selected==="EMI")return `EMI (${emiMonths} Months)`;
     return `Pay Later (${payLater})`;
   }
 
-  async function pay(overrideMethod?:string){
-    if(inFlight.current||sessionError)return;
-    const chosen=methodSummary(overrideMethod);
-    if((selected==="Recommended"||selected==="UPI")&&!overrideMethod){
-      const trimmed=upiId.trim();
-      if(!trimmed||!trimmed.includes("@")){
-        setError("Enter a valid sandbox UPI ID (for example sandbox@okicici).");
+  function startMethodPayment(){
+    setError("");
+    if(selected==="Recommended"||selected==="UPI"){
+      if(!verifyVpa())return;
+      void executePay();
+      return;
+    }
+    if(selected==="Cards"){
+      const chosenCard=cardChoices.find(x=>x.id===cardId)||cardChoices[0];
+      const summary=`Cards (${chosenCard.label.split(" · ")[0]})`;
+      if(chosenCard.flow==="otp"){
+        setOtpInput("123456");
+        setChallenge({kind:"otp",method:summary});
         return;
       }
+      if(chosenCard.flow==="decline"){
+        void executePay(summary,"decline");
+        return;
+      }
+      void executePay(summary);
+      return;
     }
+    if(selected==="Netbanking"){
+      setChallenge({kind:"bank",method:`Netbanking (${bank})`,bank});
+      return;
+    }
+    void executePay();
+  }
+
+  async function executePay(overrideMethod?:string,overrideOutcome?:Outcome){
+    if(inFlight.current||sessionError)return;
+    const chosen=methodSummary(overrideMethod);
+    const effectiveOutcome=overrideOutcome||outcome;
+    setChallenge(null);
     inFlight.current=true;setBusy(true);setError("");setStage("processing");
+    const customerLabel=payerName?`${chosen} · ${payerName}`:chosen;
     const body=JSON.stringify({
       action:"pay",
       method:chosen,
-      label:`Sandbox ${chosen}`,
-      outcome,
+      label:`Sandbox ${customerLabel}`.slice(0,150),
+      outcome:effectiveOutcome,
       embed:embedded||undefined,
       session_token:sessionToken||undefined,
       public_key:publicKey||undefined,
@@ -166,7 +247,7 @@ export default function PaymentPortal({
       }
       if(result.status==="failed"){
         attempt.current={key:"",body:""};setOutcome("capture");setPaidVia(chosen);setStage("failed");
-        setError("The test payment was declined. Choose a method to retry.");
+        setError("The test payment was declined by the sandbox issuer. Choose a method to retry.");
         notifyHost("nextpay:failed",{status:"failed",method:chosen,payment_id:result.id,reason:"Payment declined in sandbox."});
         return;
       }
@@ -184,7 +265,7 @@ export default function PaymentPortal({
         nextpay_order_id:order.id,
         nextpay_payment_id:result.id,
         nextpay_signature:result.signature||"",
-        amount:Number(order.amount),
+        amount:totalPaise,
         currency:"INR"
       });
     }catch(e){
@@ -229,15 +310,21 @@ export default function PaymentPortal({
           <p className="gw-summary-sub">{order.kind==="invoice"?"Invoice":"Order"} · {displayDescription||order.label}</p>
         </div>
 
-        <div className="gw-payer-card">
+        <button type="button" className="gw-payer-card" onClick={()=>setEditingPayer(v=>!v)} aria-expanded={editingPayer}>
           <span className="gw-payer-icon" aria-hidden="true">○</span>
           <span className="gw-payer-text">Using as {customerTag}</span>
-          <span className="gw-chevron" aria-hidden="true">›</span>
-        </div>
+          <span className="gw-chevron" aria-hidden="true">{editingPayer?"⌄":"›"}</span>
+        </button>
 
-        {(prefill.name||prefill.email)&&(
+        {editingPayer&&<div className="gw-payer-edit">
+          <input aria-label="Your name" placeholder="Full name" value={payerName} onChange={e=>setPayerName(e.target.value)} maxLength={80}/>
+          <input aria-label="Mobile number" placeholder="+91 98765 43210" value={payerContact} onChange={e=>setPayerContact(e.target.value)} maxLength={30}/>
+          <input aria-label="Email address" type="email" placeholder="you@example.com" value={payerEmail} onChange={e=>setPayerEmail(e.target.value)} maxLength={120}/>
+        </div>}
+
+        {!editingPayer&&(payerName||payerEmail)&&(
           <p className="gw-customer-meta">
-            {[prefill.name,prefill.email].filter(Boolean).join(" · ")}
+            {[payerName,payerEmail].filter(Boolean).join(" · ")}
           </p>
         )}
 
@@ -256,7 +343,7 @@ export default function PaymentPortal({
 
       <section className="gw-main" aria-label="Checkout">
         <header className="gw-topbar">
-          <h2>{stage==="paid"?"Payment Status":stage==="pending"?"Payment Pending":stage==="failed"?"Payment Attention":"Payment Options"}</h2>
+          <h2>{stage==="paid"?"Payment Status":stage==="pending"?"Payment Pending":stage==="failed"?"Payment Attention":challenge?"Verify Payment":"Payment Options"}</h2>
           <div className="gw-top-meta">
             {stage==="select"&&<span className="gw-timer" aria-label="Session timer">◷ {formatTimer(secondsLeft)}</span>}
             <span className="gw-sandbox-pill">SANDBOX</span>
@@ -273,6 +360,7 @@ export default function PaymentPortal({
           <div className="gw-check">✓</div>
           <h3>{order.refunded?"Payment refunded":"Payment successful"}</h3>
           <p>{order.name} {order.refunded?"refunded":"received"} a simulated payment of <b>{total}</b>.</p>
+          {embedded&&<p className="gw-auto-return">Returning to merchant website…</p>}
           <dl className="gw-receipt-list">
             <dt>Order reference</dt><dd>{order.id}</dd>
             {receipt&&<><dt>Payment reference</dt><dd>{receipt}</dd></>}
@@ -305,6 +393,36 @@ export default function PaymentPortal({
             {embedded&&<button type="button" className="gw-done-btn" onClick={()=>notifyHost("nextpay:dismiss")}>Close</button>}
           </div>
         </div>
+        :challenge?.kind==="otp"?<form className="gw-challenge" onSubmit={e=>{
+          e.preventDefault();
+          if(otpInput.trim()!=="123456"){setError("Enter the 6-digit sandbox OTP: 123456");return;}
+          void executePay(challenge.method);
+        }}>
+          <div className="gw-card">
+            <p className="gw-challenge-tag">3D SECURE · SANDBOX ISSUER</p>
+            <h3>Enter bank OTP</h3>
+            <p className="gw-challenge-copy">Confirming <b>{total}</b> on <b>{challenge.method}</b>. Use sandbox OTP <code>123456</code>.</p>
+            <label className="gw-field-label" htmlFor="nextpay-otp">One-time passcode</label>
+            <input id="nextpay-otp" className="gw-input" inputMode="numeric" maxLength={6} value={otpInput} onChange={e=>{setOtpInput(e.target.value);setError("");}}/>
+            <div className="gw-receipt-actions">
+              <button type="submit" className="gw-pay-btn" disabled={busy}>Submit OTP & Pay {total}</button>
+              <button type="button" className="gw-done-btn" disabled={busy} onClick={()=>{setChallenge(null);setError("");}}>Back</button>
+            </div>
+            {error&&<p className="gw-error" role="alert" style={{marginTop:12}}>{error}</p>}
+          </div>
+        </form>
+        :challenge?.kind==="bank"?<div className="gw-challenge">
+          <div className="gw-card">
+            <p className="gw-challenge-tag">NETBANKING GATEWAY</p>
+            <h3>{challenge.bank}</h3>
+            <p className="gw-challenge-copy">Authorize simulated debit of <b>{total}</b> for <b>{order.name}</b>.</p>
+            <div className="gw-receipt-actions">
+              <button type="button" className="gw-pay-btn" disabled={busy} onClick={()=>void executePay(challenge.method)}>Approve & Pay {total}</button>
+              <button type="button" className="gw-done-btn" disabled={busy} onClick={()=>void executePay(challenge.method,"decline")}>Simulate Bank Failure</button>
+            </div>
+            <button type="button" className="gw-link-back" disabled={busy} onClick={()=>{setChallenge(null);setError("");}}>← Choose another option</button>
+          </div>
+        </div>
         :<div className="gw-body">
           <nav className="gw-methods" aria-label="Payment methods">
             {options.map(opt=><button type="button" key={opt.id} className={selected===opt.id?"gw-method active":"gw-method"} onClick={()=>{setSelected(opt.id);setError("");}}>
@@ -318,7 +436,10 @@ export default function PaymentPortal({
               <div className="gw-card">
                 <div className="gw-card-head">
                   <span>UPI QR</span>
-                  <span className="gw-mini-timer">◷ {formatTimer(secondsLeft)}</span>
+                  <div className="gw-qr-meta">
+                    <span className="gw-mini-timer">◷ {formatTimer(secondsLeft)}</span>
+                    <button type="button" className="gw-refresh-qr" onClick={()=>{setQrNonce(n=>n+1);setSecondsLeft(682);}}>↻ Refresh</button>
+                  </div>
                 </div>
                 <div className="gw-qr-row">
                   <svg className="gw-qr" viewBox="0 0 21 21" shapeRendering="crispEdges" role="img" aria-label="Sandbox UPI QR code">
@@ -328,72 +449,83 @@ export default function PaymentPortal({
                   <div className="gw-qr-copy">
                     <small>SCAN WITH ANY APP</small>
                     <div className="gw-app-dots" role="group" aria-label="Choose a UPI app handle">
-                      {upiQuickApps.map(app=><button key={app.name} type="button" title={`Use ${app.name} (${app.handle})`} className="gw-app-chip" style={{background:app.color}} disabled={busy} onClick={()=>{setUpiId(app.handle);setError("");}}>{app.tag}</button>)}
+                      {upiQuickApps.map(app=><button key={app.name} type="button" title={`Use ${app.name} (${app.handle})`} className="gw-app-chip" style={{background:app.color}} disabled={busy} onClick={()=>{setUpiId(app.handle);setVpaVerified(true);setError("");}}>{app.tag}</button>)}
                     </div>
-                    <button type="button" className="gw-qr-btn" disabled={busy} onClick={()=>pay("UPI QR")}>
+                    <button type="button" className="gw-qr-btn" disabled={busy} onClick={()=>void executePay("UPI QR")}>
                       {busy?"Processing…":"Simulate QR Scan & Pay"}
                     </button>
                   </div>
                 </div>
               </div>
 
-              <form className="gw-card" onSubmit={e=>{e.preventDefault();void pay();}}>
-                <label className="gw-field-label" htmlFor="nextpay-upi">UPI ID / Number</label>
-                <input id="nextpay-upi" className="gw-input" value={upiId} onChange={e=>setUpiId(e.target.value)} placeholder="sandbox@okicici" maxLength={80} disabled={busy}/>
+              <form className="gw-card" onSubmit={e=>{e.preventDefault();startMethodPayment();}}>
+                <div className="gw-upi-head">
+                  <label className="gw-field-label" htmlFor="nextpay-upi">UPI ID / Number</label>
+                  {vpaVerified&&<span className="gw-verified-pill">✓ Verified VPA</span>}
+                </div>
+                <div className="gw-upi-row">
+                  <input id="nextpay-upi" className="gw-input" value={upiId} onChange={e=>{setUpiId(e.target.value);setVpaVerified(false);setError("");}} placeholder="sandbox@okicici" maxLength={80} disabled={busy}/>
+                  <button type="button" className="gw-verify-btn" disabled={busy} onClick={verifyVpa}>Verify</button>
+                </div>
                 <button type="submit" className="gw-pay-btn" disabled={busy}>{busy?"Verifying & Paying…":"Verify and Pay"}</button>
               </form>
             </>}
 
-            {selected==="Cards"&&<form className="gw-card" onSubmit={e=>{e.preventDefault();void pay();}}>
+            {selected==="Cards"&&<form className="gw-card" onSubmit={e=>{e.preventDefault();startMethodPayment();}}>
               <p className="gw-field-label">Select a sandbox test card</p>
               <div className="gw-choice-list">
-                {cardChoices.map(item=><label key={item} className={card===item?"gw-choice active":"gw-choice"}>
-                  <input type="radio" name="card" checked={card===item} onChange={()=>setCard(item)} disabled={busy}/>
-                  <span>{item}</span>
+                {cardChoices.map(item=><label key={item.id} className={cardId===item.id?"gw-choice active":"gw-choice"}>
+                  <input type="radio" name="card" checked={cardId===item.id} onChange={()=>setCardId(item.id)} disabled={busy}/>
+                  <span>{item.label}</span>
+                  <span className="gw-choice-tag">{item.tag}</span>
                 </label>)}
               </div>
               <button type="submit" className="gw-pay-btn" disabled={busy}>{busy?"Processing…":"Pay "+total}</button>
             </form>}
 
-            {selected==="Netbanking"&&<form className="gw-card" onSubmit={e=>{e.preventDefault();void pay();}}>
+            {selected==="Netbanking"&&<form className="gw-card" onSubmit={e=>{e.preventDefault();startMethodPayment();}}>
               <p className="gw-field-label">Select a sandbox bank</p>
+              <input className="gw-input" aria-label="Search bank" placeholder="Search bank name…" value={bankQuery} onChange={e=>setBankQuery(e.target.value)}/>
               <div className="gw-choice-list">
-                {bankChoices.map(item=><label key={item} className={bank===item?"gw-choice active":"gw-choice"}>
+                {filteredBanks.map(item=><label key={item} className={bank===item?"gw-choice active":"gw-choice"}>
                   <input type="radio" name="bank" checked={bank===item} onChange={()=>setBank(item)} disabled={busy}/>
                   <span>{item}</span>
                 </label>)}
+                {!filteredBanks.length&&<p className="gw-empty-note">No matching sandbox bank.</p>}
               </div>
-              <button type="submit" className="gw-pay-btn" disabled={busy}>{busy?"Processing…":"Pay "+total}</button>
+              <button type="submit" className="gw-pay-btn" disabled={busy}>{busy?"Connecting…":"Continue to "+bank}</button>
             </form>}
 
-            {selected==="Wallet"&&<form className="gw-card" onSubmit={e=>{e.preventDefault();void pay();}}>
+            {selected==="Wallet"&&<form className="gw-card" onSubmit={e=>{e.preventDefault();startMethodPayment();}}>
               <p className="gw-field-label">Select a sandbox wallet</p>
               <div className="gw-choice-list">
-                {walletChoices.map(item=><label key={item} className={wallet===item?"gw-choice active":"gw-choice"}>
-                  <input type="radio" name="wallet" checked={wallet===item} onChange={()=>setWallet(item)} disabled={busy}/>
-                  <span>{item}</span>
+                {walletChoices.map(item=><label key={item.name} className={wallet===item.name?"gw-choice active":"gw-choice"}>
+                  <input type="radio" name="wallet" checked={wallet===item.name} onChange={()=>setWallet(item.name)} disabled={busy}/>
+                  <span>{item.name}</span>
+                  <span className="gw-choice-tag">{item.balance}</span>
                 </label>)}
               </div>
               <button type="submit" className="gw-pay-btn" disabled={busy}>{busy?"Processing…":"Pay "+total}</button>
             </form>}
 
-            {selected==="EMI"&&<form className="gw-card" onSubmit={e=>{e.preventDefault();void pay();}}>
-              <p className="gw-field-label">Select a sandbox EMI plan</p>
+            {selected==="EMI"&&<form className="gw-card" onSubmit={e=>{e.preventDefault();startMethodPayment();}}>
+              <p className="gw-field-label">Select a sandbox EMI tenure</p>
               <div className="gw-choice-list">
-                {emiChoices.map(item=><label key={item} className={emi===item?"gw-choice active":"gw-choice"}>
-                  <input type="radio" name="emi" checked={emi===item} onChange={()=>setEmi(item)} disabled={busy}/>
-                  <span>{item}</span>
+                {emiPlans.map(item=><label key={item.months} className={emiMonths===item.months?"gw-choice active":"gw-choice"}>
+                  <input type="radio" name="emi" checked={emiMonths===item.months} onChange={()=>setEmiMonths(item.months)} disabled={busy}/>
+                  <span>{item.months} Months · {item.monthly}/mo <small className="gw-emi-sub">({item.label})</small></span>
                 </label>)}
               </div>
-              <button type="submit" className="gw-pay-btn" disabled={busy}>{busy?"Processing…":"Pay "+total}</button>
+              <button type="submit" className="gw-pay-btn" disabled={busy}>{busy?"Processing…":"Pay with "+emiMonths+"-Month EMI"}</button>
             </form>}
 
-            {selected==="Pay Later"&&<form className="gw-card" onSubmit={e=>{e.preventDefault();void pay();}}>
+            {selected==="Pay Later"&&<form className="gw-card" onSubmit={e=>{e.preventDefault();startMethodPayment();}}>
               <p className="gw-field-label">Select a sandbox pay-later provider</p>
               <div className="gw-choice-list">
-                {payLaterChoices.map(item=><label key={item} className={payLater===item?"gw-choice active":"gw-choice"}>
-                  <input type="radio" name="payLater" checked={payLater===item} onChange={()=>setPayLater(item)} disabled={busy}/>
-                  <span>{item}</span>
+                {payLaterChoices.map(item=><label key={item.name} className={payLater===item.name?"gw-choice active":"gw-choice"}>
+                  <input type="radio" name="payLater" checked={payLater===item.name} onChange={()=>setPayLater(item.name)} disabled={busy}/>
+                  <span>{item.name}</span>
+                  <span className="gw-choice-tag">{item.limit}</span>
                 </label>)}
               </div>
               <button type="submit" className="gw-pay-btn" disabled={busy}>{busy?"Processing…":"Pay "+total}</button>
