@@ -1,5 +1,6 @@
 "use client";
 import {useEffect,useMemo,useRef,useState} from "react";
+import {encodeQrMatrix} from "@/lib/qr.mjs";
 import "./portal.css";
 
 type OptionId="Recommended"|"UPI"|"Cards"|"Netbanking"|"Wallet"|"EMI"|"Pay Later";
@@ -10,6 +11,7 @@ type Prefill={name?:string;email?:string;contact?:string;upi?:string};
 type Props={
   order:Order;
   initialEmbed?:boolean;
+  qrMode?:boolean;
   sessionToken?:string;
   publicKey?:string;
   parentOrigin?:string;
@@ -59,29 +61,10 @@ function formatTimer(seconds:number){
   return `${mins}:${secs}`;
 }
 
-function qrCells(seed:string){
-  const size=21,grid=Array.from({length:size},()=>Array(size).fill(false));
-  const finder=(r0:number,c0:number)=>{
-    for(let r=0;r<7;r++)for(let c=0;c<7;c++){
-      grid[r0+r][c0+c]=r===0||r===6||c===0||c===6||(r>=2&&r<=4&&c>=2&&c<=4);
-    }
-  };
-  finder(0,0);finder(0,size-7);finder(size-7,0);
-  for(let i=8;i<size-8;i++){grid[6][i]=i%2===0;grid[i][6]=i%2===0;}
-  let hash=2166136261;
-  for(let i=0;i<seed.length;i++){hash^=seed.charCodeAt(i);hash=Math.imul(hash,16777619);}
-  for(let r=0;r<size;r++)for(let c=0;c<size;c++){
-    const inFinder=(r<8&&c<8)||(r<8&&c>=size-8)||(r>=size-8&&c<8);
-    if(inFinder||r===6||c===6)continue;
-    hash^=r*31+c*17;hash=Math.imul(hash,16777619);
-    grid[r][c]=(hash>>>28)%2===0;
-  }
-  return grid;
-}
-
 export default function PaymentPortal({
   order,
   initialEmbed=false,
+  qrMode=false,
   sessionToken="",
   publicKey="",
   parentOrigin="",
@@ -94,6 +77,7 @@ export default function PaymentPortal({
   const [upiId,setUpiId]=useState(prefill.upi||"sandbox@okicici");
   const [vpaVerified,setVpaVerified]=useState(true);
   const [qrNonce,setQrNonce]=useState(0);
+  const [qrOrigin,setQrOrigin]=useState("https://nextpay-theta.vercel.app");
   const [cardId,setCardId]=useState(cardChoices[0].id);
   const [bank,setBank]=useState(bankChoices[0]);
   const [bankQuery,setBankQuery]=useState("");
@@ -119,7 +103,8 @@ export default function PaymentPortal({
   const inFlight=useRef(false),attempt=useRef({key:"",body:""});
   const totalPaise=Number(order.amount);
   const total=currency.format(totalPaise/100);
-  const matrix=useMemo(()=>qrCells(`upi://pay?pa=nextpay@sandbox&pn=${order.name}&am=${(totalPaise/100).toFixed(2)}&tr=${order.id}&v=${qrNonce}`),[order.id,order.name,totalPaise,qrNonce]);
+  const qrConfirmUrl=`${qrOrigin}/checkout/${order.id}?qr=1${qrNonce?`&v=${qrNonce}`:""}`;
+  const matrix=useMemo(()=>encodeQrMatrix(qrConfirmUrl),[qrConfirmUrl]);
   const customerTag=payerContact||payerEmail||payerName||upiId.trim()||"sandbox@okicici";
 
   const emiPlans=useMemo(()=>{
@@ -148,11 +133,43 @@ export default function PaymentPortal({
   }
 
   useEffect(()=>{
+    setQrOrigin(window.location.origin);
     const isEmbed=initialEmbed||new URLSearchParams(window.location.search).get("embed")==="1";
     setEmbedded(isEmbed);
     if(isEmbed)notifyHost("nextpay:ready");
   // eslint-disable-next-line react-hooks/exhaustive-deps
   },[]);
+
+  useEffect(()=>{
+    if(qrMode||stage!=="select"||sessionError||(selected!=="Recommended"&&selected!=="UPI"))return;
+    let active=true;
+    const poll=async()=>{
+      if(!active||inFlight.current)return;
+      try{
+        const res=await fetch("/api/workspace?checkout="+encodeURIComponent(order.id),{cache:"no-store"});
+        if(!res.ok||!active)return;
+        const latest=await res.json();
+        if(latest?.status==="paid"&&latest?.paymentId&&active){
+          setPaidVia("UPI QR");
+          setReceipt(latest.paymentId);
+          setStage("paid");
+          notifyHost("nextpay:success",{
+            status:"captured",
+            method:"UPI QR",
+            paymentId:latest.paymentId,
+            nextpay_order_id:order.id,
+            nextpay_payment_id:latest.paymentId,
+            nextpay_signature:latest.signature||"",
+            amount:totalPaise,
+            currency:"INR"
+          });
+        }
+      }catch{}
+    };
+    const timer=setInterval(()=>{void poll();},1800);
+    return ()=>{active=false;clearInterval(timer);};
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[qrMode,stage,sessionError,selected,order.id,totalPaise]);
 
   useEffect(()=>{
     if(stage==="paid"||sessionError)return;
@@ -273,6 +290,52 @@ export default function PaymentPortal({
       setError(msg);setStage("failed");
       notifyHost("nextpay:failed",{status:"failed",method:chosen,reason:msg});
     }finally{inFlight.current=false;setBusy(false);}
+  }
+
+  if(qrMode){
+    return <main className="qr-mobile-shell">
+      <section className="qr-mobile-card" aria-label="NextPay Demo UPI Scanner">
+        <div className="qr-mobile-head">
+          <div className="gw-logo-box"><img src="/brand-icon.png" alt="" width={24} height={24}/></div>
+          <div>
+            <strong>NextPay Demo UPI</strong>
+            <small>Scan &amp; Pay · Sandbox</small>
+          </div>
+          <span className="gw-sandbox-pill">DEMO</span>
+        </div>
+
+        {stage==="paid"?<div className="qr-mobile-done" role="status">
+          <div className="gw-check">✓</div>
+          <h1>Payment Approved</h1>
+          <p>Paid <b>{total}</b> to <b>{order.name}</b>. The checkout screen will update automatically.</p>
+          <dl className="gw-receipt-list">
+            <dt>Order</dt><dd>{order.id}</dd>
+            {receipt&&<><dt>Payment</dt><dd>{receipt}</dd></>}
+          </dl>
+        </div>
+        :stage==="processing"?<div className="qr-mobile-done" role="status">
+          <div className="gw-spinner" aria-hidden="true"/>
+          <h1>Authorizing UPI…</h1>
+          <p>Sending {total} to {order.name}.</p>
+        </div>
+        :<div className="qr-mobile-body">
+          <p className="qr-mobile-to">Paying <b>{order.name}</b></p>
+          <strong className="qr-mobile-amount">{total}</strong>
+          <p className="qr-mobile-desc">{displayDescription||order.label}</p>
+          <div className="qr-mobile-bank">
+            <span>From</span>
+            <b>NextPay Demo Bank ···· 4421</b>
+          </div>
+          {error&&<p className="gw-error" role="alert">{error}</p>}
+          <button type="button" className="gw-pay-btn" disabled={busy} onClick={()=>void executePay("UPI QR","capture")}>
+            {busy?"Authorizing…":"Approve & Pay "+total}
+          </button>
+          <button type="button" className="gw-done-btn" disabled={busy} onClick={()=>void executePay("UPI QR","decline")}>
+            Decline Payment
+          </button>
+        </div>}
+      </section>
+    </main>;
   }
 
   if(order.kind==="invoice"&&stage==="paid"&&!embedded){
@@ -442,18 +505,23 @@ export default function PaymentPortal({
                   </div>
                 </div>
                 <div className="gw-qr-row">
-                  <svg className="gw-qr" viewBox="0 0 21 21" shapeRendering="crispEdges" role="img" aria-label="Sandbox UPI QR code">
-                    <rect width="21" height="21" fill="#fff"/>
-                    {matrix.flatMap((row,r)=>row.map((on,c)=>on?<rect key={`${r}-${c}`} x={c} y={r} width="1" height="1" fill="#111827"/>:null))}
-                  </svg>
+                  <button type="button" className="gw-qr-btn-wrap" onClick={()=>void executePay("UPI QR")} disabled={busy} title="Click to simulate scanning this QR code">
+                    <svg className="gw-qr" viewBox={`-4 -4 ${matrix.length+8} ${matrix.length+8}`} shapeRendering="crispEdges" role="img" aria-label="Scannable Sandbox UPI QR code">
+                      <rect x="-4" y="-4" width={matrix.length+8} height={matrix.length+8} fill="#fff"/>
+                      {matrix.flatMap((row,r)=>row.map((on,c)=>on?<rect key={`${r}-${c}`} x={c} y={r} width="1" height="1" fill="#111827"/>:null))}
+                    </svg>
+                  </button>
                   <div className="gw-qr-copy">
-                    <small>SCAN WITH ANY APP</small>
+                    <small>SCAN WITH PHONE CAMERA OR CLICK QR</small>
                     <div className="gw-app-dots" role="group" aria-label="Choose a UPI app handle">
                       {upiQuickApps.map(app=><button key={app.name} type="button" title={`Use ${app.name} (${app.handle})`} className="gw-app-chip" style={{background:app.color}} disabled={busy} onClick={()=>{setUpiId(app.handle);setVpaVerified(true);setError("");}}>{app.tag}</button>)}
                     </div>
-                    <button type="button" className="gw-qr-btn" disabled={busy} onClick={()=>void executePay("UPI QR")}>
-                      {busy?"Processing…":"Simulate QR Scan & Pay"}
-                    </button>
+                    <div className="gw-qr-actions">
+                      <button type="button" className="gw-qr-btn" disabled={busy} onClick={()=>void executePay("UPI QR")}>
+                        {busy?"Processing…":"Simulate QR Scan & Pay"}
+                      </button>
+                      <a className="gw-qr-link" href={qrConfirmUrl} target="_blank" rel="noreferrer">Open scanner page ↗</a>
+                    </div>
                   </div>
                 </div>
               </div>

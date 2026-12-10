@@ -8,6 +8,7 @@ export const metadata={title:"NextPay · Sandbox checkout",robots:{index:false,f
 
 type Search=Promise<{
   embed?:string|string[];
+  qr?:string|string[];
   session_token?:string|string[];
   key?:string|string[];
   origin?:string|string[];
@@ -27,6 +28,7 @@ export default async function Checkout({params,searchParams}:{params:Promise<{id
   if(!/^(link|invoice)_[a-f0-9]{48}$/.test(id))notFound();
   const query=await searchParams;
   const embedded=pick(query.embed)==="1";
+  const qrMode=pick(query.qr)==="1";
   const sessionToken=pick(query.session_token);
   const publicKey=pick(query.key);
   const parentOrigin=normalizeOrigin(pick(query.origin));
@@ -49,6 +51,7 @@ export default async function Checkout({params,searchParams}:{params:Promise<{id
   return <PaymentPortal
     order={order}
     initialEmbed={embedded}
+    qrMode={qrMode}
     sessionToken={sessionToken}
     publicKey={publicKey}
     parentOrigin={parentOrigin}

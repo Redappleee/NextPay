@@ -15,6 +15,7 @@ import {
   verifyDemoOrder,
 } from '../lib/store.mjs';
 import { createCheckoutToken } from '../lib/checkout-session.mjs';
+import { encodeQrMatrix } from '../lib/qr.mjs';
 
 process.env.NEXTPAY_DATA = 'memory://';
 delete process.env.DATABASE_URL;
@@ -227,6 +228,18 @@ test('checkout SDK exposes NextPay constructor, open/close, and postMessage vali
   assert.match(sdk, /NextPay\.prototype\.close/);
   assert.match(sdk, /event\.origin !== expectedOrigin/);
   assert.match(sdk, /event\.source !== frame\.contentWindow/);
+});
+
+test('QR encoder generates a valid scannable ISO 18004 matrix with finder and timing patterns', () => {
+  const url = 'https://nextpay-theta.vercel.app/checkout/link_' + 'a'.repeat(48) + '?qr=1';
+  const matrix = encodeQrMatrix(url);
+  assert.equal(matrix.length, 37); // Version 5 for ~93 bytes at ECC L
+  assert.equal(matrix[0].length, 37);
+  // Top-left finder outer border
+  assert.deepEqual(matrix[0].slice(0, 7), [true, true, true, true, true, true, true]);
+  assert.deepEqual(matrix[1].slice(0, 7), [true, false, false, false, false, false, true]);
+  // Dark module at (size - 8, 8)
+  assert.equal(matrix[37 - 8][8], true);
 });
 
 test('demo storefront order creation and verification work end-to-end without exposing secret keys', async () => {

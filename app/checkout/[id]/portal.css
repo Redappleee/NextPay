@@ -47,9 +47,27 @@
 .gw-mini-timer{font-size:11px;font-weight:600;color:#6b7280}
 .gw-refresh-qr{font-size:11px;font-weight:700;color:#1d5eb8;padding:2px 6px;border-radius:5px;background:#eef4fc}
 .gw-qr-row{display:flex;align-items:center;gap:18px;flex-wrap:wrap}
-.gw-qr{width:112px;height:112px;border:1px solid #e5e7eb;border-radius:8px;padding:6px;background:#fff;flex-shrink:0}
+.gw-qr-btn-wrap{padding:0;border:0;background:transparent;border-radius:10px;cursor:pointer;flex-shrink:0}
+.gw-qr-btn-wrap:hover .gw-qr{border-color:#1d5eb8;box-shadow:0 4px 14px rgba(29,94,184,.16)}
+.gw-qr{display:block;width:132px;height:132px;border:1px solid #e5e7eb;border-radius:10px;padding:4px;background:#fff}
 .gw-qr-copy{display:flex;flex-direction:column;gap:8px;min-width:0}
 .gw-qr-copy small{font-size:10px;font-weight:800;letter-spacing:.08em;color:#6b7280}
+.gw-qr-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.gw-qr-link{font-size:12px;font-weight:700;color:#1d5eb8;text-decoration:none}
+.gw-qr-link:hover{text-decoration:underline}
+.qr-mobile-shell{min-height:100svh;display:grid;place-items:center;padding:18px;background:#0f172a}
+.qr-mobile-card{width:min(400px,100%);background:#fff;border-radius:20px;overflow:hidden;box-shadow:0 24px 60px rgba(0,0,0,.35)}
+.qr-mobile-head{display:flex;align-items:center;gap:10px;padding:16px 18px;background:#102a43;color:#fff}
+.qr-mobile-head strong{display:block;font-size:15px}
+.qr-mobile-head small{display:block;font-size:11px;color:#cbd5e1}
+.qr-mobile-head .gw-sandbox-pill{margin-left:auto}
+.qr-mobile-body,.qr-mobile-done{padding:24px 20px;display:grid;gap:12px}
+.qr-mobile-done{justify-items:center;text-align:center}
+.qr-mobile-done h1,.qr-mobile-body h1{margin:0;font-size:20px}
+.qr-mobile-to{margin:0;font-size:14px;color:#4b5563}
+.qr-mobile-amount{font-size:34px;letter-spacing:-.03em;color:#111827}
+.qr-mobile-desc{margin:0;font-size:13px;color:#6b7280}
+.qr-mobile-bank{display:flex;justify-content:space-between;align-items:center;padding:12px;border-radius:10px;background:#f8fafc;border:1px solid #e5e7eb;font-size:13px}
 .gw-app-dots{display:flex;gap:6px;align-items:center}
 .gw-app-chip{width:26px;height:26px;border-radius:50%;color:#fff;font-size:10px;font-weight:800;display:grid;place-items:center;border:2px solid #fff;box-shadow:0 2px 6px rgba(15,23,42,.15);transition:transform .12s ease}
 .gw-app-chip:hover:not(:disabled){transform:translateY(-1px)}
