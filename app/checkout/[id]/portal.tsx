@@ -365,6 +365,7 @@ export default function PaymentPortal({
             <h1>{order.name}</h1>
             <span className="gw-trusted"><i aria-hidden="true">✓</i> NextPay Trusted Business</span>
           </div>
+          {embedded&&<button type="button" className="gw-mobile-close" aria-label="Close checkout" onClick={()=>notifyHost("nextpay:dismiss")}>×</button>}
         </div>
 
         <div className="gw-summary-card">

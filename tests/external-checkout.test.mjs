@@ -2,6 +2,7 @@ import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
+import vm from 'node:vm';
 import {
   act,
   authenticate,
@@ -229,6 +230,87 @@ test('checkout SDK exposes NextPay constructor, open/close, and postMessage vali
   assert.match(sdk, /NextPay\.prototype\.close/);
   assert.match(sdk, /event\.origin !== expectedOrigin/);
   assert.match(sdk, /event\.source !== frame\.contentWindow/);
+
+  function mockEl(tag) {
+    const attrs = {};
+    const el = {
+      tagName: tag.toUpperCase(),
+      style: { cssText: '', overflow: '', display: '' },
+      children: [],
+      parentNode: null,
+      contentWindow: {},
+      setAttribute(k, v) { attrs[k] = String(v); },
+      getAttribute(k) { return attrs[k]; },
+      appendChild(child) { child.parentNode = el; el.children.push(child); return child; },
+      removeChild(child) { el.children = el.children.filter((c) => c !== child); child.parentNode = null; },
+      addEventListener() {},
+      removeEventListener() {},
+    };
+    return el;
+  }
+
+  const listeners = new Map();
+  const body = mockEl('body');
+  const doc = {
+    currentScript: { src: 'https://nextpay-theta.vercel.app/sdk/checkout.js' },
+    documentElement: { clientWidth: 390, clientHeight: 844 },
+    body,
+    createElement: mockEl,
+    querySelector() { return null; },
+  };
+  const win = {
+    innerWidth: 390,
+    innerHeight: 844,
+    crypto: globalThis.crypto,
+    location: { origin: 'https://shop.example.test', href: 'https://shop.example.test/', assign() {} },
+    addEventListener(name, fn) {
+      if (!listeners.has(name)) listeners.set(name, new Set());
+      listeners.get(name).add(fn);
+    },
+    removeEventListener(name, fn) {
+      listeners.get(name)?.delete(fn);
+    },
+    URL,
+  };
+  win.window = win;
+  win.document = doc;
+  vm.runInNewContext(sdk, { window: win, document: doc, URL, setTimeout, clearTimeout });
+
+  const checkout = new win.NextPay({
+    key: 'pk_test_123',
+    order_id: 'link_' + 'a'.repeat(48),
+    session_token: 'tok.sig',
+  });
+  checkout.open();
+
+  const overlay = body.children[0];
+  const container = overlay.children[0];
+  assert.equal(container.getAttribute('data-layout'), 'mobile-sheet');
+  assert.match(container.style.cssText, /94dvh/);
+
+  // Rotate / resize to tablet portrait
+  win.innerWidth = 768;
+  win.innerHeight = 1024;
+  for (const fn of listeners.get('resize') || []) fn();
+  assert.equal(container.getAttribute('data-layout'), 'tablet');
+  assert.match(container.style.cssText, /min\(740px,100%\)/);
+
+  // Rotate to short phone landscape
+  win.innerWidth = 844;
+  win.innerHeight = 390;
+  for (const fn of listeners.get('orientationchange') || []) fn();
+  assert.equal(container.getAttribute('data-layout'), 'fullscreen');
+
+  // Resize to desktop
+  win.innerWidth = 1280;
+  win.innerHeight = 800;
+  for (const fn of listeners.get('resize') || []) fn();
+  assert.equal(container.getAttribute('data-layout'), 'desktop');
+  assert.match(container.style.cssText, /min\(940px,100%\)/);
+
+  checkout.close();
+  assert.equal(body.children.length, 0);
+  assert.equal(listeners.get('resize')?.size || 0, 0);
 });
 
 test('QR encoder generates a valid scannable ISO 18004 matrix with finder and timing patterns', () => {

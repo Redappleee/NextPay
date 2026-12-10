@@ -52,6 +52,17 @@
     return target;
   }
 
+  function getViewportMetrics() {
+    var docEl = document.documentElement;
+    var vw = global.innerWidth || (docEl && docEl.clientWidth) || 1024;
+    var vh =
+      (global.visualViewport && global.visualViewport.height) ||
+      global.innerHeight ||
+      (docEl && docEl.clientHeight) ||
+      768;
+    return { width: vw, height: vh };
+  }
+
   function NextPay(options) {
     if (!(this instanceof NextPay)) return new NextPay(options);
     if (!options || typeof options !== 'object') {
@@ -108,21 +119,60 @@
     var iframeUrl = buildCheckoutUrl(self.options, self.baseOrigin, nonce, true);
     var hostedUrl = buildCheckoutUrl(self.options, self.baseOrigin, '', false);
     var expectedOrigin = iframeUrl.origin;
-    var isMobile = global.innerWidth <= 780;
 
     var overlay = document.createElement('div');
     overlay.setAttribute('role', 'dialog');
     overlay.setAttribute('aria-modal', 'true');
     overlay.setAttribute('aria-label', 'NextPay Checkout');
-    overlay.style.cssText =
-      'position:fixed;inset:0;z-index:2147483647;background:rgba(15,23,42,0.6);display:flex;' +
-      (isMobile ? 'align-items:flex-end;justify-content:center;padding:0;' : 'align-items:center;justify-content:center;padding:16px;') +
-      'backdrop-filter:blur(3px);';
 
     var container = document.createElement('div');
-    container.style.cssText = isMobile
-      ? 'position:relative;width:100%;height:94vh;max-height:94vh;border-radius:18px 18px 0 0;overflow:hidden;background:#fff;box-shadow:0 -12px 40px rgba(15,35,66,0.3);'
-      : 'position:relative;width:min(940px,100%);height:min(640px,92vh);border-radius:18px;overflow:hidden;background:#fff;box-shadow:0 24px 60px rgba(15,35,66,0.35);';
+
+    function applyResponsiveLayout() {
+      var metrics = getViewportMetrics();
+      var vw = metrics.width;
+      var vh = metrics.height;
+      var isShort = vh <= 520;
+      var isPhone = vw <= 640;
+      var isTablet = vw > 640 && vw <= 1024;
+      var isNarrowTablet = vw > 640 && vw <= 900;
+
+      var overlayAlign = isShort
+        ? 'align-items:stretch;justify-content:center;padding:0;'
+        : isPhone
+          ? 'align-items:flex-end;justify-content:center;padding:0;'
+          : isTablet
+            ? 'align-items:center;justify-content:center;padding:clamp(12px,2.5vw,24px);'
+            : 'align-items:center;justify-content:center;padding:16px;';
+
+      overlay.style.cssText =
+        'position:fixed;inset:0;z-index:2147483647;box-sizing:border-box;background:rgba(15,23,42,0.6);display:flex;' +
+        overlayAlign +
+        'backdrop-filter:blur(3px);overscroll-behavior:contain;-webkit-overflow-scrolling:touch;';
+
+      if (isShort) {
+        container.setAttribute('data-layout', 'fullscreen');
+        container.style.cssText =
+          'position:relative;box-sizing:border-box;width:100%;max-width:100%;height:100%;max-height:100%;border-radius:0;overflow:hidden;background:#fff;box-shadow:none;';
+      } else if (isPhone) {
+        container.setAttribute('data-layout', 'mobile-sheet');
+        container.style.cssText =
+          'position:relative;box-sizing:border-box;width:100%;max-width:100%;height:94vh;height:94dvh;max-height:100%;border-radius:18px 18px 0 0;padding-bottom:env(safe-area-inset-bottom,0px);overflow:hidden;background:#fff;box-shadow:0 -12px 40px rgba(15,35,66,0.3);';
+      } else if (isTablet) {
+        container.setAttribute('data-layout', 'tablet');
+        container.style.cssText =
+          'position:relative;box-sizing:border-box;width:' +
+          (isNarrowTablet ? 'min(740px,100%)' : 'min(940px,100%)') +
+          ';height:' +
+          (isNarrowTablet ? 'min(740px,90vh);height:min(740px,90dvh)' : 'min(640px,92vh);height:min(640px,92dvh)') +
+          ';max-height:100%;border-radius:18px;overflow:hidden;background:#fff;box-shadow:0 24px 60px rgba(15,35,66,0.35);';
+      } else {
+        container.setAttribute('data-layout', 'desktop');
+        container.style.cssText =
+          'position:relative;box-sizing:border-box;width:min(940px,100%);height:min(640px,92vh);height:min(640px,92dvh);max-height:100%;border-radius:18px;overflow:hidden;background:#fff;box-shadow:0 24px 60px rgba(15,35,66,0.35);';
+      }
+    }
+
+    applyResponsiveLayout();
 
     var frame = document.createElement('iframe');
     frame.src = iframeUrl.toString();
@@ -132,7 +182,7 @@
 
     var fallbackBar = document.createElement('div');
     fallbackBar.style.cssText =
-      'display:none;position:absolute;inset:0;background:#fff;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;text-align:center;font-family:system-ui,-apple-system,sans-serif;color:#111827;';
+      'display:none;position:absolute;inset:0;box-sizing:border-box;overflow-y:auto;background:#fff;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px 18px;text-align:center;font-family:system-ui,-apple-system,sans-serif;color:#111827;';
     fallbackBar.innerHTML =
       '<p style="margin:0;font-size:16px;font-weight:700;">Embedded checkout is taking longer than expected</p>' +
       '<p style="margin:0;font-size:13px;color:#4b5563;max-width:380px;">Continue on the hosted NextPay checkout page to select your payment option securely.</p>';
@@ -141,12 +191,12 @@
     fallbackBtn.href = hostedUrl.toString();
     fallbackBtn.textContent = 'Continue to NextPay Checkout';
     fallbackBtn.style.cssText =
-      'display:inline-block;padding:11px 18px;border-radius:8px;background:#111827;color:#fff;text-decoration:none;font-size:14px;font-weight:700;';
+      'display:inline-flex;align-items:center;justify-content:center;min-height:44px;width:min(280px,100%);padding:11px 18px;border-radius:8px;background:#111827;color:#fff;text-decoration:none;font-size:14px;font-weight:700;';
     var fallbackClose = document.createElement('button');
     fallbackClose.type = 'button';
     fallbackClose.textContent = 'Cancel';
     fallbackClose.style.cssText =
-      'padding:8px 14px;border:1px solid #d1d5db;border-radius:8px;background:#fff;color:#374151;font-size:13px;font-weight:600;cursor:pointer;';
+      'display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:120px;padding:8px 16px;border:1px solid #d1d5db;border-radius:8px;background:#fff;color:#374151;font-size:13px;font-weight:600;cursor:pointer;';
     fallbackBar.appendChild(fallbackBtn);
     fallbackBar.appendChild(fallbackClose);
 
@@ -173,6 +223,13 @@
       }
       global.removeEventListener('message', onMessage);
       global.removeEventListener('keydown', onKeyDown);
+      if (typeof global.removeEventListener === 'function') {
+        global.removeEventListener('resize', applyResponsiveLayout);
+        global.removeEventListener('orientationchange', applyResponsiveLayout);
+      }
+      if (global.visualViewport && typeof global.visualViewport.removeEventListener === 'function') {
+        global.visualViewport.removeEventListener('resize', applyResponsiveLayout);
+      }
       overlay.parentNode.removeChild(overlay);
       document.body.style.overflow = previousOverflow;
       self._overlay = null;
@@ -256,6 +313,13 @@
     });
     global.addEventListener('message', onMessage);
     global.addEventListener('keydown', onKeyDown);
+    if (typeof global.addEventListener === 'function') {
+      global.addEventListener('resize', applyResponsiveLayout);
+      global.addEventListener('orientationchange', applyResponsiveLayout);
+    }
+    if (global.visualViewport && typeof global.visualViewport.addEventListener === 'function') {
+      global.visualViewport.addEventListener('resize', applyResponsiveLayout);
+    }
 
     self._fallbackTimer = setTimeout(function () {
       if (!self._ready) {
