@@ -1,6 +1,6 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { after, NextRequest, NextResponse } from 'next/server';
 import {trustedJsonOrigin} from '@/lib/origin.mjs';
-import { act, bill, Fault, overview } from '@/lib/store.mjs';
+import { act, bill, Fault, overview,dispatchWebhooks } from '@/lib/store.mjs';
 
 function failure(error: unknown) {
   return NextResponse.json({error:error instanceof Fault ? error.message : 'The sandbox could not complete this request.'},{status:error instanceof Fault ? error.status : 500});
@@ -17,7 +17,9 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     if(!trustedJsonOrigin(req)) return NextResponse.json({error:'Same-origin JSON required.'},{status:403});
-    const result=await act({session:req.cookies.get('np_session')?.value,key:null,publicId:req.nextUrl.searchParams.get('checkout')},await req.json(),req.headers.get('idempotency-key'));
+    const body=await req.json();
+    const result=await act({session:req.cookies.get('np_session')?.value,key:null,publicId:req.nextUrl.searchParams.get('checkout')},body,req.headers.get('idempotency-key'));
+    if(['pay','refund'].includes(body.action))after(async()=>{await dispatchWebhooks();});
     return NextResponse.json(result);
   }catch(error){return failure(error);}
 }

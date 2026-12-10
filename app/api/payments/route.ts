@@ -1,4 +1,5 @@
-import { act, createApiOrder, Fault, verifyApiPayment } from '@/lib/store.mjs';
+import {after} from 'next/server';
+import { act, createApiOrder, Fault, verifyApiPayment,dispatchWebhooks } from '@/lib/store.mjs';
 
 function requestOrigin(req: Request) {
   const url = new URL(req.url);
@@ -56,14 +57,13 @@ export async function POST(req: Request) {
         { status: 201 }
       );
     }
-    return Response.json(
-      await act(
+    const payment=await act(
         { key, session: null, publicId: null },
         { action: 'pay', amount, currency: currency || 'INR', reference: reference || 'API payment' },
         idempotencyKey
-      ),
-      { status: 201 }
-    );
+      );
+    after(async()=>{await dispatchWebhooks();});
+    return Response.json(payment,{status:201});
   } catch (e) {
     return Response.json(
       { error: e instanceof Fault ? e.message : 'Invalid payment request.' },

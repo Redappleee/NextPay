@@ -92,7 +92,24 @@ Amounts are integer paise. Matching retries return the recorded payment. Conflic
 
 ## Webhooks
 
-Register `sandbox://inbox` before creating payments to try local delivery. Captures, declines and refunds enqueue events. Use Deliver in Webhooks to dispatch pending events or retry failures. For an external receiver, configure `NEXTPAY_WEBHOOK_URL` with its exact HTTPS URL and `NEXTPAY_WEBHOOK_SECRET` with a shared signing secret, restart, then register that URL. Verify the hex HMAC-SHA256 of the raw JSON body against X-NextPay-Signature. Deduplicate using the event ID. Dispatch and retries are manual.
+Register `sandbox://inbox` in Webhooks before creating payments to see automatic local delivery. For multiple stores, the operator sets the server secret `NEXTPAY_WEBHOOK_RECEIVERS` to a JSON object mapping each workspace ID to its HTTPS receiver and unique signing secret, e.g. `{"WORKSPACE_ID":{"url":"https://shop.example/hooks/nextpay","secret":"REPLACE_WITH_RANDOM_SECRET"}}`. The merchant then registers that exact URL in Webhooks. Existing single-receiver configurations using `NEXTPAY_WEBHOOK_URL` and `NEXTPAY_WEBHOOK_SECRET` remain supported.
+
+Capture, pending, decline and refund notifications are queued in the payment transaction. NextPay starts a delivery pass after payment/refund responses. A failed delivery becomes eligible again after exponential backoff, capped at one hour. Automatic delivery stops after eight failed attempts. The dashboard supports manual retry. Set a strong random `CRON_SECRET` on Vercel and redeploy to enable the included daily recovery sweep. For faster idle retries or higher volume, schedule an authenticated GET to `/api/internal/webhooks` every minute with `Authorization: Bearer <CRON_SECRET>`. A pass handles up to 12 due events. Delivery is at least once.
+
+### Accept NextPay checkout on another website
+
+From your **store backend**, create an order with your secret test key. The amount is integer paise. Reuse the same idempotency key when retrying the same order.
+
+```sh
+curl -X POST "$NEXTPAY_ORIGIN/api/orders" \
+  -H "Authorization: Bearer $NEXTPAY_KEY" -H 'Content-Type: application/json' \
+  -H 'Idempotency-Key: cart-482' \
+  -d '{"amount":49900,"currency":"INR","reference":"cart-482"}'
+```
+
+Save the returned `order_id` against your cart and redirect the shopper to `checkout_url`. For a manual sale, open Payment links or Invoices and choose **Copy checkout link**. To reconcile, call `GET /api/orders?order_id=ORDER_ID` with the same merchant bearer credentials, and check `verified`, amount and currency.
+
+On your receiver, verify the hex HMAC-SHA256 of the exact raw request body against `X-NextPay-Signature` before parsing it. The signed JSON includes `id`, `type`, `merchant_id`, `order_id`, `payment_id`, `amount`, `currency` and `sandbox`. Match your merchant, stored order, expected amount and currency. For `payment.captured`, atomically record the unique event ID and mark the local order paid. Return 2xx for a successful commit or an already-processed event. A sandbox notification should only fulfill a test order.
 
 ## Scope and checks
 

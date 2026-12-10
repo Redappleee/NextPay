@@ -1,7 +1,7 @@
 import test, {after} from 'node:test';
 import assert from 'node:assert/strict';
-import {randomUUID} from 'node:crypto';
-import {act,bill,authenticate,signOut,overview,adminOverview,closeDatabase} from '../lib/store.mjs';
+import {createHmac,randomUUID} from 'node:crypto';
+import {act,bill,authenticate,signOut,overview,adminOverview,closeDatabase,dispatchWebhooks} from '../lib/store.mjs';
 const newWorkspace=()=>authenticate('register',randomUUID()+'@example.test','sample-password-123');
 after(closeDatabase);
 test('merchant authentication, session rotation and revocation',async()=>{
@@ -21,6 +21,42 @@ process.env.NEXTPAY_DATA='memory://';
 delete process.env.DATABASE_URL;
 if(process.env.NEXTPAY_MONGO_TEST!=='isolated')delete process.env.MONGODB_URI;
 const run=(session,body,retry=randomUUID())=>act({session},body,retry);
+test('automatic notifications match the order and retry with a stable signed event ID',async()=>{
+  const session=await newWorkspace();
+  const merchant=(await overview(session)).id;
+  const secret=randomUUID(),url='https://test-store.example/nextpay';
+  process.env.NEXTPAY_WEBHOOK_RECEIVERS=JSON.stringify({[merchant]:{url,secret}});
+  try{
+    await run(session,{action:'hook',label:url});
+    const key=(await run(session,{action:'key',label:'Store'})).secret;
+    const order=await act({key},{action:'link',amount:49900,currency:'INR',label:'Cart'},'cart-1');
+    const payment=await act({publicId:order.id},{action:'pay'},'capture');
+    const deliveries=[];
+    const receive=async(destination,req)=>{
+      assert.equal(destination,url);
+      assert.equal(req.headers['X-NextPay-Signature'],createHmac('sha256',secret).update(req.body).digest('hex'));
+      deliveries.push(JSON.parse(req.body));
+      return new Response(null,{status:deliveries.length===1?503:204});
+    };
+    await dispatchWebhooks(receive);
+    assert.equal(deliveries.length,1);
+    assert.equal(deliveries[0].order_id,order.id);
+    assert.equal(deliveries[0].payment_id,payment.id);
+    assert.equal(deliveries[0].amount,49900);
+    const event=deliveries[0].id;
+    assert.equal((await overview(session)).rows.find(r=>r.id===event).status,'failed');
+    await dispatchWebhooks(receive);
+    assert.equal(deliveries.length,1);
+    const send=globalThis.fetch;
+    try{globalThis.fetch=receive;await run(session,{action:'deliver',id:event});}finally{globalThis.fetch=send;}
+    assert.deepEqual(deliveries[1],deliveries[0]);
+    await run(session,{action:'refund',id:payment.id});
+    await Promise.all([dispatchWebhooks(receive),dispatchWebhooks(receive)]);
+    assert.equal(deliveries.length,3);
+    assert.equal(deliveries[2].type,'refund.completed');
+    assert.equal(deliveries[2].order_id,order.id);
+  }finally{delete process.env.NEXTPAY_WEBHOOK_RECEIVERS;}
+});
 test('platform reporting requires a current allowlisted workspace session',async()=>{
   const admin=await newWorkspace(),merchant=await newWorkspace();
   process.env.NEXTPAY_ADMIN_IDS=(await overview(admin)).id;
